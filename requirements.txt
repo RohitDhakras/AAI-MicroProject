@@ -1,0 +1,6 @@
+streamlit>=1.37
+requests
+pandas
+python-docx
+pypdf
+reportlab>=4.0
