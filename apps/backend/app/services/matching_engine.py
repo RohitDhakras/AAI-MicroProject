@@ -334,8 +334,15 @@ class MatchingEngine:
             confidence_score: float
             explanation: str
 
+            open_to_freshers = (req_years is not None and req_years <= 0) or bool(
+                re.search(r"\bfreshers?\b|\bentry[- ]level\b", req.text or "", re.IGNORECASE)
+            )
             if req.category == "EXPERIENCE" or req_years is not None:
-                if exp_evs and (req_years is None or cand_years >= req_years):
+                if open_to_freshers:
+                    status = "MATCHED"
+                    confidence_score = 1.0
+                    explanation = "The job is open to freshers, so no minimum experience is needed."
+                elif exp_evs and (req_years is None or cand_years >= req_years):
                     status = "MATCHED"
                     confidence_score = 0.95
                     best_ev = exp_evs[0]

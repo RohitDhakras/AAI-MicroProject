@@ -44,6 +44,23 @@ class Settings(BaseSettings):
     AGENT_MAX_ATTEMPTS_PER_STEP: int = 3
     AGENT_MAX_REROUTES_PER_STEP: int = 2
     AGENT_BASE_VERSION_SCORE_THRESHOLD: int = 20  # absolute floor: below this the resume is no basis to build on
+    # ---- MCP (Model Context Protocol) -------------------------------------
+    # "mcp": the agent's Executor calls its tools through the ResumeForge MCP server.
+    # "direct": plain Python calls (used by unit tests).
+    AGENT_TOOL_TRANSPORT: str = "mcp"
+    # Where the Executor finds the MCP tool server. The backend serves it at /mcp/;
+    # each worker runs its own copy on port 8765 so the work stays on the worker.
+    AGENT_MCP_URL: str = "http://127.0.0.1:8000/mcp/"
+    # Shared secret that only the agent knows: the internal pipeline tools refuse callers without it.
+    MCP_INTERNAL_TOKEN: str = "resumeforge-internal-dev-token"
+    MCP_WRITE_LIMIT_PER_MINUTE: int = 20
+
+    # ---- Guardrails ---------------------------------------------------------
+    AGENT_TOOL_TIMEOUT_SECONDS: int = 180     # one tool call may not run longer than this
+    AGENT_MAX_ACTIVE_RUNS_PER_USER: int = 3   # runs running at the same time for one person
+    AGENT_MAX_HUMAN_ROUNDS: int = 3           # "I added evidence" answers allowed per run
+    JD_MAX_CHARS: int = 30000                 # longest job description accepted
+    LLM_MAX_REQUIREMENTS: int = 60            # cap on requirements taken from the language model
 
     # ------------------------------------------------------------------ #
     # API

@@ -3,6 +3,7 @@
 from app.models.agent import AgentEvent, AgentRun
 from app.models.application import Application
 from app.models.certification import Certification
+from app.models.cluster import ClusterTask
 from app.models.education import Education
 from app.models.embedding import EmbeddingRecord
 from app.models.experience import Experience
@@ -36,5 +37,6 @@ __all__ = [
     "Application",
     "AgentRun",
     "AgentEvent",
+    "ClusterTask",
 ]
 

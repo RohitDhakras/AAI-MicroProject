@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.services.text_cleanup import normalize_bullets
+
 _BULLET = re.compile(r"^\s*[●•▪◦·\-\*]\s*")
 _ZW = re.compile("[​‌‍﻿]")
 
@@ -127,6 +129,7 @@ def _parse_entries(lines: list[str], *, kind: str) -> list[dict[str, Any]]:
 
 def read_resume(text: str) -> dict[str, Any]:
     """Structured snapshot of a resume's text (keys match ResumeForge's snapshot)."""
+    text = normalize_bullets(text)  # odd bullet glyphs from PDFs would otherwise break entries apart
     header, sections = split_sections(text)
     snap: dict[str, Any] = {
         "header": header,

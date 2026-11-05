@@ -1,4 +1,22 @@
-version: "3.9"
+
+# Shared definition for the three agent workers (distributed cluster).
+x-agent-worker: &agent-worker
+  build:
+    context: ./apps/backend
+    dockerfile: Dockerfile
+  env_file:
+    - .env
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  volumes:
+    - ./apps/backend:/app
+  command: python -m app.cluster.worker_server
+  restart: "no"   # a crashed worker stays down until you start it again
+  networks:
+    - resumeforge-network
 
 # =============================================================================
 # ResumeForge – Docker Compose
@@ -81,6 +99,10 @@ services:
     container_name: resumeforge-backend
     env_file:
       - .env
+    environment:
+      CLUSTER_WORKERS: worker1:50051,worker2:50051,worker3:50051,worker4:50051,worker5:50051,worker6:50051
+      CLUSTER_ACTIVE: "3"   # workers 4-6 start on standby; add them from the Task Scheduler tab
+      AGENT_MCP_URL: http://127.0.0.1:8000/mcp/   # the agent calls its tools through the backend's MCP server
     ports:
       - "8000:8000"
     depends_on:
@@ -122,6 +144,57 @@ services:
     restart: unless-stopped
     networks:
       - resumeforge-network
+
+  # ---------------------------------------------------------------------------
+  # Workers - execute tasks for the coordinator (gRPC on port 50051)
+  # ---------------------------------------------------------------------------
+  worker1:
+    <<: *agent-worker
+    container_name: resumeforge-worker1
+    environment:
+      WORKER_NAME: worker1
+      WORKER_CAPACITY: "2"
+      AGENT_MCP_URL: http://127.0.0.1:8765/mcp/   # this worker's own MCP tool server
+
+  worker2:
+    <<: *agent-worker
+    container_name: resumeforge-worker2
+    environment:
+      WORKER_NAME: worker2
+      WORKER_CAPACITY: "2"
+      AGENT_MCP_URL: http://127.0.0.1:8765/mcp/   # this worker's own MCP tool server
+
+  worker3:
+    <<: *agent-worker
+    container_name: resumeforge-worker3
+    environment:
+      WORKER_NAME: worker3
+      WORKER_CAPACITY: "2"
+      AGENT_MCP_URL: http://127.0.0.1:8765/mcp/   # this worker's own MCP tool server
+
+  worker4:
+    <<: *agent-worker
+    container_name: resumeforge-worker4
+    environment:
+      WORKER_NAME: worker4
+      WORKER_CAPACITY: "2"
+      AGENT_MCP_URL: http://127.0.0.1:8765/mcp/   # this worker's own MCP tool server
+
+  worker5:
+    <<: *agent-worker
+    container_name: resumeforge-worker5
+    environment:
+      WORKER_NAME: worker5
+      WORKER_CAPACITY: "2"
+      AGENT_MCP_URL: http://127.0.0.1:8765/mcp/   # this worker's own MCP tool server
+
+  worker6:
+    <<: *agent-worker
+    container_name: resumeforge-worker6
+    environment:
+      WORKER_NAME: worker6
+      WORKER_CAPACITY: "2"
+      AGENT_MCP_URL: http://127.0.0.1:8765/mcp/   # this worker's own MCP tool server
 
   # ---------------------------------------------------------------------------
   # Frontend – Next.js application

@@ -20,6 +20,7 @@ os.environ.setdefault("CELERY_RESULT_BACKEND", "redis://localhost:6379/3")
 os.environ.setdefault("ENVIRONMENT", "development")
 os.environ.setdefault("DEBUG", "true")
 os.environ["LLM_PROVIDER"] = "ollama"
+os.environ.setdefault("AGENT_TOOL_TRANSPORT", "direct")  # unit tests call agent tools directly, not over MCP
 
 import app.models  # noqa: F401 - Register all models on Base.metadata
 from app.core.database import Base, get_db

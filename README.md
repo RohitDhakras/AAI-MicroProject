@@ -15,6 +15,43 @@
 
 ---
 
+## Quick Start (Career Agent + Application Scheduler)
+
+This is the fastest way to run the project on a new machine.
+
+**You need:** [Git](https://git-scm.com), [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running), and [Python 3.11+](https://www.python.org/downloads/). Node.js is only needed to try MCP with the Inspector.
+
+1. **Get the code**
+   ```
+   git clone https://github.com/RohitDhakras/ResumeForge-Extended.git
+   cd ResumeForge-Extended
+   ```
+2. **Create the settings file.** Copy `.env.example` to `.env` (Windows: `copy .env.example .env`, Mac/Linux: `cp .env.example .env`). For a demo nothing else must change. Optional: set `MCP_INTERNAL_TOKEN` to any long random text, and add `AGENT_FAULT_INJECTION_ENABLED=true` if you want to demo failure recovery.
+3. **Start the backend, database, Redis and the 6 workers** (the first build takes a few minutes):
+   ```
+   docker compose up -d --build
+   ```
+   Wait until `docker compose logs backend` shows `Application startup complete`, then press Ctrl+C to leave the logs.
+4. **Create the database tables** (only the first time):
+   ```
+   docker compose exec backend alembic upgrade head
+   ```
+5. **Start the demo UI**
+   ```
+   pip install -r requirements.txt
+   streamlit run app.py
+   ```
+   It opens at http://localhost:8501. Use `APP_MODE=scheduler` (Career Agent hidden), `APP_MODE=agent` (default) or `APP_MODE=all` to choose which tabs show (Windows PowerShell: `$env:APP_MODE="all"; streamlit run app.py`).
+6. **Add data.** On the *Jobs* and *Resumes* tabs upload the files from `sample_data/jobs` and `sample_data/resumes`. Then use *Career Agent* (one job) or *Application Scheduler* (many students at once).
+
+**Useful links:** API docs http://localhost:8000/docs · MCP server http://localhost:8000/mcp/ (try with `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*) · details in [docs/MCP_AND_GUARDRAILS.md](docs/MCP_AND_GUARDRAILS.md).
+
+**Ollama is optional.** Without it the app uses its built-in rule-based analysis and everything still works. To use a local model: install [Ollama](https://ollama.com), run `ollama pull llama3.1:8b` and `ollama pull nomic-embed-text`, and set `OLLAMA_BASE_URL=http://host.docker.internal:11434` in `.env`.
+
+**Troubleshooting:** after changing `.env` run `docker compose up -d`; to see errors run `docker compose logs -f backend`; to stop everything run `docker compose down`. Run the tests with `make test` or `pytest`.
+
+---
+
 ## Table of Contents
 
 - [Overview & Philosophy](#overview--philosophy)

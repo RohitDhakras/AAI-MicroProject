@@ -27,6 +27,8 @@ RUN uv pip install --system \
     asyncpg \
     alembic \
     redis \
+    grpcio \
+    "mcp==1.26.0" \
     "celery[redis]" \
     httpx \
     structlog \

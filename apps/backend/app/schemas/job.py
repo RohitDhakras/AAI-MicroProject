@@ -11,12 +11,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 # ---------------- Job Description Schemas ----------------
 class JobBase(BaseModel):
-    title: str | None = None
-    company: str | None = None
-    location: str | None = None
-    employment_type: str | None = None
-    source_url: str | None = None
-    raw_text: str
+    title: str | None = Field(default=None, max_length=300)
+    company: str | None = Field(default=None, max_length=300)
+    location: str | None = Field(default=None, max_length=300)
+    employment_type: str | None = Field(default=None, max_length=100)
+    source_url: str | None = Field(default=None, max_length=1024)
+    # Guardrail: a job description must have real text and cannot be huge.
+    raw_text: str = Field(min_length=20, max_length=30000)
 
 
 class JobCreate(JobBase):
@@ -29,7 +30,7 @@ class JobUpdate(BaseModel):
     location: str | None = None
     employment_type: str | None = None
     source_url: str | None = None
-    raw_text: str | None = None
+    raw_text: str | None = Field(default=None, min_length=20, max_length=30000)
     status: str | None = None
 
 

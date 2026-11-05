@@ -43,6 +43,34 @@ Flag any claim lacking candidate profile evidence.
 """
 
 
+
+def _skill_name(skill: str) -> str:
+    """Proper spelling of a skill ("jwt" -> "JWT", "node.js" -> "Node.js")."""
+    from app.services.normalizer import skill_normalizer
+
+    try:
+        return skill_normalizer.normalize(skill).normalized_skill or skill
+    except Exception:  # noqa: BLE001
+        return skill
+
+
+def _experience_line(skill: str, exp: dict) -> str:
+    """'Used React as Web Development Intern at Example Tech.' without dates or unknown companies."""
+    role = _clean_title(str(exp.get("role") or "")).split(" - ")[0].strip() or "a team member"
+    company = _clean_title(str(exp.get("company") or ""))
+    if company.lower() in ("", "not stated", "company", "unknown"):
+        return f"Used {_skill_name(skill)} as {role}."
+    return f"Used {_skill_name(skill)} as {role} at {company}."
+
+
+def _clean_title(title: str) -> str:
+    """Project title without dates or extra parts ("Notes App (Jan 2025 - Mar 2025) | x" -> "Notes App")."""
+    import re
+
+    title = str(title).split(" | ")[0]
+    title = re.sub(r"\s*\([^)]*\d{4}[^)]*\)\s*", " ", title)
+    return re.sub(r"\s{2,}", " ", title).strip() or str(title)
+
 class ResumeTailoringService:
     """Orchestrates candidate resume tailoring, grounding, and Truth Guard safety verification."""
 
@@ -260,13 +288,12 @@ class ResumeTailoringService:
         if not matching_top_skills and profile_skills:
             matching_top_skills = [p["name"] for p in profile_skills[:3]]
 
-        skills_phrase = f" with expertise in {', '.join(matching_top_skills)}" if matching_top_skills else ""
-        exp_phrase = f"{int(years_exp)}+ years of experience" if years_exp >= 1 else "proven track record"
-
-        proposed_summary = (
-            f"Results-oriented professional with {exp_phrase}{skills_phrase}. "
-            f"Demonstrated ability delivering production software aligned with {job_title} requirements."
-        )
+        # Truthful wording only: no "proven track record" or "production software" for a student.
+        skills_text = ", ".join(_skill_name(s) for s in matching_top_skills)
+        if years_exp >= 1:
+            proposed_summary = f"Developer with {int(years_exp)}+ years of experience" + (f" in {skills_text}." if skills_text else ".")
+        else:
+            proposed_summary = "Developer with hands-on project experience" + (f" in {skills_text}." if skills_text else ".")
 
         suggestions.append({
             "section": "SUMMARY",
@@ -297,8 +324,8 @@ class ResumeTailoringService:
                         "section": "EXPERIENCE",
                         "suggestion_type": "EMPHASIZE",
                         "original_content": f"Experience as {exp['role']} at {exp['company']}",
-                        "proposed_content": f"Spearheaded core initiatives as {exp['role']} at {exp['company']}, leveraging {sk.title()} to deliver reliable business solutions.",
-                        "reason": f"Highlight verified {sk.title()} usage in your role at {exp['company']} to directly address target job requirements.",
+                        "proposed_content": _experience_line(sk, exp),
+                        "reason": f"Highlight verified {_skill_name(sk)} usage in your role at {exp['company']} to directly address target job requirements.",
                         "evidence": [
                             {
                                 "evidence_type": "EXPERIENCE",
@@ -320,8 +347,8 @@ class ResumeTailoringService:
                         "section": "PROJECTS",
                         "suggestion_type": "EMPHASIZE",
                         "original_content": f"Project: {proj['title']}",
-                        "proposed_content": f"Developed {proj['title']} incorporating {sk.title()}, focusing on modular architecture and performance.",
-                        "reason": f"Elevate project '{proj['title']}' demonstrating hands-on experience with {sk.title()}.",
+                        "proposed_content": f"Built {_clean_title(proj['title'])} using {_skill_name(sk)}.",
+                        "reason": f"Elevate project '{proj['title']}' demonstrating hands-on experience with {_skill_name(sk)}.",
                         "evidence": [
                             {
                                 "evidence_type": "PROJECT",
@@ -334,7 +361,16 @@ class ResumeTailoringService:
                     })
                     break
 
-        return suggestions
+        # never offer the same sentence twice
+        seen: set[str] = set()
+        unique = []
+        for sug in suggestions:
+            key = str(sug.get("proposed_content", "")).strip().lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(sug)
+        return unique
 
 
 resume_tailoring_service = ResumeTailoringService()

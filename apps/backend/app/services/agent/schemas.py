@@ -71,8 +71,10 @@ class PlanRevision(BaseModel):
 class RunContext(BaseModel):
     run_id: str
     job_id: str
+    user_id: str = "00000000-0000-0000-0000-000000000001"  # whose profile/resumes this run works on
     base_resume_version_id: str | None = None
     target_score_pct: int = 80
+    auto_finish: bool = False  # batch mode: never wait for a person; finish with the scores reached
     fault_injection: dict[str, Any] | None = None
     artifacts: dict[str, Any] = Field(default_factory=dict)
     # Live DB session, set by the Orchestrator at run start. Never serialised.

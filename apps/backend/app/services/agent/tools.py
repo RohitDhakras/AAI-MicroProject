@@ -36,9 +36,9 @@ from app.models.resume_version import ResumeVersion
 from app.models.skill import Skill
 from app.schemas.job import JobMatchRequest
 from app.schemas.tailoring import ApplySuggestionsRequest
+from app.services.guardrails import screen_untrusted_text
 from app.services.agent.resume_reader import read_resume
 from app.services.job_service import JobService
-from app.services.resume_service import DEFAULT_USER_ID
 from app.services.tailoring import resume_tailoring_service
 from app.services.truth_guard import truth_guard_service
 
@@ -93,6 +93,11 @@ async def _load_job_full(ctx: Any) -> JobDescription:
     return job
 
 
+def _uid(ctx: Any) -> uuid.UUID:
+    """The person (student) this run works for."""
+    return uuid.UUID(str(ctx.user_id))
+
+
 async def _load_profile_full(ctx: Any) -> Profile:
     stmt = (
         select(Profile)
@@ -103,10 +108,15 @@ async def _load_profile_full(ctx: Any) -> Profile:
             selectinload(Profile.educations),
             selectinload(Profile.certifications),
         )
-        .where(Profile.user_id == DEFAULT_USER_ID)
+        .where(Profile.user_id == _uid(ctx))
         .execution_options(populate_existing=True)  # always see rows added by earlier steps
     )
     profile = (await ctx.db.execute(stmt)).scalars().first()
+    if profile is None:  # a new student has no profile yet: create an empty one
+        from app.services.profile_service import ProfileService
+
+        await ProfileService(ctx.db).get_or_create_profile(_uid(ctx))
+        profile = (await ctx.db.execute(stmt)).scalars().first()
     if profile is None:
         raise ValueError("Candidate profile not found")
     return profile
@@ -121,13 +131,16 @@ async def parse_jd(ctx: Any) -> dict[str, Any]:
     """Make sure the job description has been analysed; report how trustworthy it is."""
     svc = JobService(ctx.db)
     job_id = _job_uuid(ctx)
-    job = await svc.get_job(job_id, DEFAULT_USER_ID)
+    # Several workers may start runs for the same job at once: take a row lock so the job is
+    # analysed exactly once (the others wait, then find the finished analysis).
+    await ctx.db.execute(select(JobDescription.id).where(JobDescription.id == job_id).with_for_update())
+    job = await svc.get_job(job_id, _uid(ctx))
     if job is None:
         raise ValueError(f"Job {ctx.job_id} not found")
 
     if not job.requirements or job.analysis is None:
-        await svc.analyze_job(job_id, DEFAULT_USER_ID)
-        job = await svc.get_job(job_id, DEFAULT_USER_ID)
+        await svc.analyze_job(job_id, _uid(ctx))
+        job = await svc.get_job(job_id, _uid(ctx))
         if job is None:
             raise ValueError(f"Job {ctx.job_id} disappeared during analysis")
 
@@ -147,6 +160,8 @@ async def parse_jd(ctx: Any) -> dict[str, Any]:
         "analysis_status": analysis.status if analysis else None,
         "requirement_count": n_req,
         "skill_count": n_skills,
+        # Guardrail report: instruction-like lines found in the job text (kept away from the model)
+        "injection_lines_removed": len(screen_untrusted_text(job.raw_text or "")[1]),
     }
 
 
@@ -181,7 +196,7 @@ async def score_candidate_versions(ctx: Any) -> dict[str, Any]:
     stmt = (
         select(ResumeVersion.id, ResumeVersion.version_number, Resume.title)
         .join(Resume, Resume.id == ResumeVersion.resume_id)
-        .where(Resume.user_id == DEFAULT_USER_ID)
+        .where(Resume.user_id == _uid(ctx))
         .order_by(ResumeVersion.created_at)
     )
     rows = (await ctx.db.execute(stmt)).all()
@@ -198,7 +213,7 @@ async def score_candidate_versions(ctx: Any) -> dict[str, Any]:
         match = await svc.match_job(
             job_id,
             JobMatchRequest(target_type="RESUME_VERSION", resume_version_id=vid),
-            DEFAULT_USER_ID,
+            _uid(ctx),
         )
         if match is not None:
             scores[str(vid)] = float(match.overall_score)
@@ -289,6 +304,10 @@ async def ingest_resume(ctx: Any) -> dict[str, Any]:
             snapshot_filled = True
 
         profile = await _load_profile_full(ctx)
+        # Mutual exclusion across workers: only one run at a time may update this profile
+        # (row lock on Postgres, held until commit), so two workers cannot add duplicates.
+        await ctx.db.execute(select(Profile.id).where(Profile.id == profile.id).with_for_update())
+        profile = await _load_profile_full(ctx)
         normalizer = truth_guard_service.normalizer
 
         def norm(name: str) -> str:
@@ -366,7 +385,7 @@ async def tailor_resume(ctx: Any) -> dict[str, Any]:
 
     job = await resume_tailoring_service.create_tailoring_job(
         db=ctx.db,
-        user_id=DEFAULT_USER_ID,
+        user_id=_uid(ctx),
         resume_version=rv,
         job_description=jd,
         profile=profile,
@@ -489,7 +508,7 @@ async def verify_match(ctx: Any) -> dict[str, Any]:
     match = await JobService(ctx.db).match_job(
         _job_uuid(ctx),
         JobMatchRequest(target_type="RESUME_VERSION", resume_version_id=uuid.UUID(version_id)),
-        DEFAULT_USER_ID,
+        _uid(ctx),
     )
     if match is None:
         raise ValueError(f"Could not match job {ctx.job_id}")

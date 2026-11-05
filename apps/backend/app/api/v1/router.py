@@ -12,6 +12,7 @@ from app.api.v1.endpoints import (
     agent,
     applications,
     auth,
+    cluster,
     health,
     jobs,
     profile,
@@ -84,3 +85,9 @@ api_v1_router.include_router(
     tags=["Agent"],
 )
 
+# Distributed worker cluster
+api_v1_router.include_router(
+    cluster.router,
+    prefix="/cluster",
+    tags=["Cluster"],
+)

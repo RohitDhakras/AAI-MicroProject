@@ -1,0 +1,14 @@
+syntax = "proto3";
+package resumeforge;
+
+// Contract between the coordinator and each worker (messages are JSON-encoded
+// in this project; see rpc.py).
+service Worker {
+  rpc RunAgent (RunRequest) returns (RunReply);   // start or resume one agent run
+  rpc GetLoad  (Empty)      returns (LoadReply);  // heartbeat + current load
+  rpc Crash    (Empty)      returns (Empty);      // demo only
+}
+message Empty {}
+message RunRequest { string run_id = 1; bool resume = 2; }
+message RunReply   { bool accepted = 1; string reason = 2; }
+message LoadReply  { string worker = 1; int32 active = 2; int32 capacity = 3; int32 completed = 4; }

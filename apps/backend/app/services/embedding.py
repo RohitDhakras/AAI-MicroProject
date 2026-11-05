@@ -178,6 +178,9 @@ def get_embedding_provider() -> EmbeddingProvider:
     return OllamaEmbeddingProvider()
 
 
+_CACHE_DISABLED = False
+
+
 class EmbeddingService:
     """High-level service managing vector generation, caching, and persistence."""
 
@@ -199,44 +202,49 @@ class EmbeddingService:
         """Fetch cached embedding from database or compute and persist a new one."""
         text_hash = compute_text_hash(text)
 
-        # 1. Check cache by text_hash and model_name (best-effort: if the
-        #    embeddings table is missing or unusable, just skip caching).
-        if not getattr(self, "_cache_disabled", False):
+        # The DB cache is best-effort and uses its OWN short session, so a
+        # missing/broken table can never disturb the caller's session or the
+        # objects it has loaded.
+        global _CACHE_DISABLED
+        if not _CACHE_DISABLED:
             try:
-                # SAVEPOINT: a failure here must not roll back / expire the
-                # caller's other loaded objects.
-                async with self.session.begin_nested():
-                    stmt = select(EmbeddingRecord).where(
-                        EmbeddingRecord.text_hash == text_hash,
-                        EmbeddingRecord.model_name == self.provider.model_name,
-                    )
-                    result = await self.session.execute(stmt)
-                    cached = result.scalars().first()
-                    cached_vec = list(cached.embedding) if cached else None
-                if cached_vec is not None:
-                    return cached_vec
-            except Exception:
-                self._cache_disabled = True
+                from app.core.database import AsyncSessionLocal
 
-        # 2. Compute embedding
+                async with AsyncSessionLocal() as cache_db:
+                    cached = (
+                        await cache_db.execute(
+                            select(EmbeddingRecord.embedding).where(
+                                EmbeddingRecord.text_hash == text_hash,
+                                EmbeddingRecord.model_name == self.provider.model_name,
+                            )
+                        )
+                    ).scalars().first()
+                if cached is not None:
+                    return list(cached)
+            except Exception:  # noqa: BLE001
+                _CACHE_DISABLED = True
+
         vector = await self.provider.embed_text(text)
 
-        # 3. Persist embedding record (best-effort)
-        if not getattr(self, "_cache_disabled", False):
+        if not _CACHE_DISABLED:
             try:
-                record = EmbeddingRecord(
-                    source_type=source_type,
-                    source_id=str(source_id),
-                    chunk_text=text,
-                    text_hash=text_hash,
-                    embedding=vector,
-                    model_name=self.provider.model_name,
-                    embedding_dim=self.provider.dimension,
-                    metadata_json=metadata or {},
-                )
-                async with self.session.begin_nested():
-                    self.session.add(record)
-            except Exception:
-                self._cache_disabled = True
+                from app.core.database import AsyncSessionLocal
+
+                async with AsyncSessionLocal() as cache_db:
+                    cache_db.add(
+                        EmbeddingRecord(
+                            source_type=source_type,
+                            source_id=str(source_id),
+                            chunk_text=text,
+                            text_hash=text_hash,
+                            embedding=vector,
+                            model_name=self.provider.model_name,
+                            embedding_dim=self.provider.dimension,
+                            metadata_json=metadata or {},
+                        )
+                    )
+                    await cache_db.commit()
+            except Exception:  # noqa: BLE001
+                _CACHE_DISABLED = True
         return vector
 

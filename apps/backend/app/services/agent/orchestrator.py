@@ -237,6 +237,7 @@ class Orchestrator:
                     lambda o, _s=step: (
                         f"Executed {_s.tool} (attempt {_s.attempt_count}): "
                         f"ok={o.ok} err={o.error_code or '-'}"
+                        + (" via MCP" if (o.data or {}).get("_via") == "mcp" or (o.data or {}).get("via") == "mcp" else "")
                         + (" [simulated]" if o.simulated else "")
                     ),
                     step,
@@ -372,7 +373,8 @@ class Orchestrator:
                     )
                 except Exception as exc:  # noqa: BLE001
                     await self._handle_component_error(run_id, EscalationGuard, exc)
-                await self._terminate(run_id, plan, "awaiting_human")
+                # batch mode: nobody is waiting to answer, so finish with the scores reached
+                await self._terminate(run_id, plan, "escalated" if ctx.auto_finish else "awaiting_human")
                 return
 
         # Iteration cap

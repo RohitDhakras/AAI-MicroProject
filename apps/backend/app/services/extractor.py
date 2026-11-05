@@ -6,6 +6,8 @@ import io
 from abc import ABC, abstractmethod
 
 
+from app.services.text_cleanup import normalize_bullets
+
 class DocumentExtractor(ABC):
     """Abstract document text extractor."""
 
@@ -31,7 +33,7 @@ class PdfExtractor(DocumentExtractor):
                 cleaned = text.strip()
                 if cleaned:
                     extracted_pages.append(cleaned)
-            return "\n\n".join(extracted_pages)
+            return normalize_bullets("\n\n".join(extracted_pages))
         except Exception as exc:
             raise ValueError(f"Failed to extract text from PDF: {exc}") from exc
 
@@ -51,6 +53,9 @@ class DocxExtractor(DocumentExtractor):
             for paragraph in doc.paragraphs:
                 cleaned = paragraph.text.strip()
                 if cleaned:
+                    style = (paragraph.style.name or "").lower() if paragraph.style is not None else ""
+                    if "list" in style:  # Word list paragraphs keep their bullet in the style, not the text
+                        cleaned = "\u2022 " + cleaned
                     extracted_elements.append(cleaned)
 
             for table in doc.tables:
@@ -59,7 +64,7 @@ class DocxExtractor(DocumentExtractor):
                     if row_texts:
                         extracted_elements.append(" | ".join(row_texts))
 
-            return "\n\n".join(extracted_elements)
+            return normalize_bullets("\n\n".join(extracted_elements))
         except Exception as exc:
             raise ValueError(f"Failed to extract text from DOCX: {exc}") from exc
 

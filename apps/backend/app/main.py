@@ -42,6 +42,10 @@ def create_app() -> FastAPI:
     configure_logging(environment=settings.ENVIRONMENT)
     logger = get_logger(__name__)
 
+    from app.mcp_server.server import create_mcp_server
+
+    mcp_server = create_mcp_server()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         """Handle application startup and shutdown lifecycle events."""
@@ -52,7 +56,16 @@ def create_app() -> FastAPI:
             environment=settings.ENVIRONMENT,
             debug=settings.DEBUG,
         )
-        yield
+        from app.cluster.coordinator import get_coordinator
+
+        coordinator = get_coordinator()
+        if coordinator is not None:
+            await coordinator.start()
+        # the MCP server's session manager must run for the app's whole life
+        async with mcp_server.session_manager.run():
+            yield
+        if coordinator is not None:
+            await coordinator.stop()
         logger.info("resumeforge_shutdown", app_name=settings.APP_NAME)
 
     # Disable interactive docs in production to reduce attack surface.
@@ -90,6 +103,9 @@ def create_app() -> FastAPI:
         api_v1_router,
         prefix=settings.API_V1_PREFIX,
     )
+
+    # ---- MCP server (Model Context Protocol) at /mcp/ -----------------------
+    application.mount("/mcp", mcp_server.streamable_http_app())
 
     return application
 
