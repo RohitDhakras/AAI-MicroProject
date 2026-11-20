@@ -3,7 +3,7 @@
 > **AI-Powered Resume Engineering & Job Matching Platform** — Grounded candidate profiling, explainable semantic matching, zero-hallucination resume tailoring with Truth Guard 2.0, and end-to-end application tracking.
 
 [![Status](https://img.shields.io/badge/Status-Phases%200--4%20Complete-emerald)](#features)
-[![Backend Tests](https://img.shields.io/badge/Backend%20Tests-91%2F91%20Passing-brightgreen)](#testing--quality-assurance)
+[![Backend Tests](https://img.shields.io/badge/Backend%20Tests-127%20Passing-brightgreen)](#testing--quality-assurance)
 [![Frontend Build](https://img.shields.io/badge/Frontend%20Build-15%2F15%20Routes%20Passing-brightgreen)](#testing--quality-assurance)
 [![Frontend](https://img.shields.io/badge/Frontend-Next.js%2014%20App%20Router-black)](apps/frontend)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI%20Async-teal)](apps/backend)
@@ -11,49 +11,56 @@
 [![AI Engine](https://img.shields.io/badge/AI%20Engine-Gemini%202.5%20%2F%20Ollama-purple)](https://ai.google.dev/)
 [![Truth Guard](https://img.shields.io/badge/Truth%20Guard-2.0%20Zero--Hallucination-orange)](#truth-guard-20-engine)
 [![OS Support](https://img.shields.io/badge/Platform-Windows%20Native%20%2B%20Docker-blueviolet)](#local-development-windows-11-native)
-[![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 ---
 
-## Quick Start (Career Agent + Application Scheduler)
+## Quick Start
 
-This is the fastest way to run the project on a new machine.
+**You need:** [Git](https://git-scm.com) and [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running). Node.js is only needed if you want to try the MCP server with the Inspector.
 
-**You need:** [Git](https://git-scm.com), [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running), and [Python 3.11+](https://www.python.org/downloads/). Node.js is only needed to try MCP with the Inspector.
-
-1. **Get the code**
+1. **Get the code** and go into the folder:
    ```
-   git clone https://github.com/RohitDhakras/ResumeForge-Extended.git
-   cd ResumeForge-Extended
+   git clone <repo-url> resumeforge
+   cd resumeforge
    ```
-2. **Create the settings file.** Copy `.env.example` to `.env` (Windows: `copy .env.example .env`, Mac/Linux: `cp .env.example .env`). For a demo nothing else must change. Optional: set `MCP_INTERNAL_TOKEN` to any long random text, and add `AGENT_FAULT_INJECTION_ENABLED=true` if you want to demo failure recovery.
-3. **Start the backend, database, Redis and the 6 workers** (the first build takes a few minutes):
+2. **Create the settings file.** Copy `.env.example` to `.env` (Windows: `copy .env.example .env`, Mac/Linux: `cp .env.example .env`). Nothing else has to change for a demo. Optional: set `MCP_INTERNAL_TOKEN` to any long random text, and `AGENT_FAULT_INJECTION_ENABLED=true` to show the "simulate a failure" option on the Career Agent page.
+3. **Start everything** (database, Redis, backend, 6 worker servers and the web app). The first build takes a few minutes:
    ```
    docker compose up -d --build
    ```
-   Wait until `docker compose logs backend` shows `Application startup complete`, then press Ctrl+C to leave the logs.
-4. **Create the database tables** (only the first time):
+4. **Create the database tables** (first time, and after pulling new code):
    ```
    docker compose exec backend alembic upgrade head
    ```
-5. **Start the demo UI**
-   ```
-   pip install -r requirements.txt
-   streamlit run app.py
-   ```
-   It opens at http://localhost:8501. Use `APP_MODE=scheduler` (Career Agent hidden), `APP_MODE=agent` (default) or `APP_MODE=all` to choose which tabs show (Windows PowerShell: `$env:APP_MODE="all"; streamlit run app.py`).
-6. **Add data.** On the *Jobs* and *Resumes* tabs upload the files from `sample_data/jobs` and `sample_data/resumes`. Then use *Career Agent* (one job) or *Application Scheduler* (many students at once).
+5. **Open http://localhost:3000**, create an account, and try it:
+   - Upload a resume from `sample_data/resumes` and add a job from `sample_data/jobs` (paste the text or upload the PDF).
+   - **Career Agent:** pick the job and a target score. Watch each step, answer the agent if it asks for more evidence, then download the new version as PDF or Word.
+   - **Batch Scoring** (for placement cells): upload several resumes from `sample_data/resumes`, tick one or more jobs, and press *Score everyone*. The applications are spread over the worker servers.
 
-**Useful links:** API docs http://localhost:8000/docs · MCP server http://localhost:8000/mcp/ (try with `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*) · details in [docs/MCP_AND_GUARDRAILS.md](docs/MCP_AND_GUARDRAILS.md).
+**Useful links:** API docs http://localhost:8000/docs · MCP server http://localhost:8000/mcp/ (try it with `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*; send `Authorization: Bearer <your login token>` to act as your account) · more in [docs/MCP_AND_GUARDRAILS.md](docs/MCP_AND_GUARDRAILS.md).
 
 **Ollama is optional.** Without it the app uses its built-in rule-based analysis and everything still works. To use a local model: install [Ollama](https://ollama.com), run `ollama pull llama3.1:8b` and `ollama pull nomic-embed-text`, and set `OLLAMA_BASE_URL=http://host.docker.internal:11434` in `.env`.
 
-**Troubleshooting:** after changing `.env` run `docker compose up -d`; to see errors run `docker compose logs -f backend`; to stop everything run `docker compose down`. Run the tests with `make test` or `pytest`.
+**Troubleshooting:** after changing `.env` run `docker compose up -d`; to see errors run `docker compose logs -f backend`; to stop everything run `docker compose down`. Run the backend tests with `make test`.
+
+The old Streamlit demo UI has been retired; the web app above replaces it.
+
+### What is new in this version
+
+| Area | What it does |
+|---|---|
+| Career Agent (`/agent`) | Plans the tailoring steps, checks each one, finds the cause when a step fails, picks another way, and pauses to ask you when the target needs evidence your profile doesn't have. Every step is a tool on the MCP server. |
+| Batch Scoring (`/batch`) | Scores a whole class against several jobs at once, spread across worker servers, with before/after scores and a shortlist. |
+| Resume download | Any resume version can be downloaded as PDF or Word in a *Modern* or *Classic* layout. |
+| Accounts | Jobs, applications, tailoring, agent runs and batch students now belong to the logged-in account; one account can't see another's data. |
+| Safer job reading | Job text is screened for hidden instructions before both the rule-based and the LLM analysis. |
+| Better tailoring | New lines reuse the candidate's own sentences from their profile instead of a template, and skip skills the resume already shows. |
 
 ---
 
 ## Table of Contents
 
+- [Quick Start](#quick-start)
 - [Overview & Philosophy](#overview--philosophy)
 - [System Architecture & Workflow](#system-architecture--workflow)
 - [Core Features](#core-features)
@@ -385,6 +392,10 @@ python scripts/verify_consumer_journey.py
 
 ---
 
+## Credits
+
+ResumeForge was first built by **Dhruv Bajaj** and team. This version adds the Career Agent, the MCP server, batch scoring across worker servers, resume export and per-account data.
+
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+The license is still to be confirmed with the original authors. Until a `LICENSE` file is added, please ask before reusing the code.

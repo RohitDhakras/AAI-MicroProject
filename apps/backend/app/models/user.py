@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, String, Uuid
+from sqlalchemy import ForeignKey, Boolean, DateTime, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -45,6 +45,13 @@ class User(Base):
     hashed_password: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
+    )
+    # set for students added by a placement officer in batch mode: the officer's user id
+    managed_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     onboarding_completed: Mapped[bool] = mapped_column(
         Boolean,

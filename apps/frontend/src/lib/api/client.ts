@@ -22,6 +22,17 @@ export class ApiClientError extends Error {
   }
 }
 
+/** Bearer header for the signed-in user (empty when signed out or on the server). */
+export function authHeaders(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const token = window.localStorage.getItem("resumeforge_token");
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Typed fetch wrapper for the ResumeForge API.
  */
@@ -43,6 +54,7 @@ class ApiClient {
       ...options,
       headers: {
         ...defaultHeaders,
+        ...authHeaders(),
         ...options?.headers,
       },
     });
@@ -55,9 +67,10 @@ class ApiClient {
 
       try {
         const parsed = (await response.json()) as Partial<ApiError>;
+        const detailText = typeof (parsed as { detail?: unknown }).detail === "string" ? (parsed as { detail: string }).detail : undefined;
         errorBody = {
           error: parsed.error ?? errorBody.error,
-          message: parsed.message ?? errorBody.message,
+          message: parsed.message ?? detailText ?? errorBody.message,
           detail: parsed.detail,
         };
       } catch {

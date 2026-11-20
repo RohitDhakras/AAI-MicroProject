@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.dependencies import get_current_user_id
 from app.schemas.job import (
     JobAnalysisResponse,
     JobCreate,
@@ -17,7 +18,7 @@ from app.schemas.job import (
     JobResponse,
     JobUpdate,
 )
-from app.services.job_service import DEFAULT_USER_ID, JobService
+from app.services.job_service import JobService
 from app.workers.tasks.job_tasks import analyze_job_task, match_job_task
 
 router = APIRouter()
@@ -31,27 +32,30 @@ def get_job_service(db: AsyncSession = Depends(get_db)) -> JobService:
 @router.get("", response_model=list[JobResponse])
 async def list_jobs(
     service: JobService = Depends(get_job_service),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> list[JobResponse]:
     """List all candidate job descriptions."""
-    return await service.list_jobs(DEFAULT_USER_ID)  # type: ignore[return-value]
+    return await service.list_jobs(user_id)  # type: ignore[return-value]
 
 
 @router.post("", response_model=JobResponse, status_code=status.HTTP_201_CREATED)
 async def create_job(
     payload: JobCreate,
     service: JobService = Depends(get_job_service),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> JobResponse:
     """Create a new Job Description."""
-    return await service.create_job(payload, DEFAULT_USER_ID)  # type: ignore[return-value]
+    return await service.create_job(payload, user_id)  # type: ignore[return-value]
 
 
 @router.get("/{id}", response_model=JobResponse)
 async def get_job(
     id: uuid.UUID,
     service: JobService = Depends(get_job_service),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> JobResponse:
     """Get Job Description details, requirements, and analysis."""
-    job = await service.get_job(id, DEFAULT_USER_ID)
+    job = await service.get_job(id, user_id)
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job description not found")
     return job  # type: ignore[return-value]
@@ -62,9 +66,10 @@ async def update_job(
     id: uuid.UUID,
     payload: JobUpdate,
     service: JobService = Depends(get_job_service),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> JobResponse:
     """Update job description fields."""
-    job = await service.update_job(id, payload, DEFAULT_USER_ID)
+    job = await service.update_job(id, payload, user_id)
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job description not found")
     return job  # type: ignore[return-value]
@@ -74,9 +79,10 @@ async def update_job(
 async def delete_job(
     id: uuid.UUID,
     service: JobService = Depends(get_job_service),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> None:
     """Delete job description and all associated requirements and matches."""
-    deleted = await service.delete_job(id, DEFAULT_USER_ID)
+    deleted = await service.delete_job(id, user_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job description not found")
 
@@ -87,14 +93,15 @@ async def analyze_job(
     id: uuid.UUID,
     async_mode: bool = Query(False, description="Dispatch as background Celery task"),
     service: JobService = Depends(get_job_service),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> JobAnalysisResponse:
     """Trigger job description parsing and requirement extraction."""
-    job = await service.get_job(id, DEFAULT_USER_ID)
+    job = await service.get_job(id, user_id)
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job description not found")
 
     if async_mode:
-        task = analyze_job_task.delay(str(id), str(DEFAULT_USER_ID))
+        task = analyze_job_task.delay(str(id), str(user_id))
         # Return pending analysis object with task info
         return JobAnalysisResponse(
             id=uuid.uuid4(),
@@ -109,7 +116,7 @@ async def analyze_job(
         )
 
     # Synchronous execution
-    analysis = await service.analyze_job(id, DEFAULT_USER_ID)
+    analysis = await service.analyze_job(id, user_id)
     if not analysis:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Failed to analyze job description")
     return analysis  # type: ignore[return-value]
@@ -119,9 +126,10 @@ async def analyze_job(
 async def get_job_analysis(
     id: uuid.UUID,
     service: JobService = Depends(get_job_service),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> JobAnalysisResponse:
     """Retrieve structured analysis for a job description."""
-    analysis = await service.get_analysis(id, DEFAULT_USER_ID)
+    analysis = await service.get_analysis(id, user_id)
     if not analysis:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No analysis found for this job")
     return analysis  # type: ignore[return-value]
@@ -133,11 +141,12 @@ async def list_job_requirements(
     category: str | None = Query(None, description="Filter by category (SKILL, EXPERIENCE, etc.)"),
     importance: str | None = Query(None, description="Filter by importance (REQUIRED, PREFERRED)"),
     service: JobService = Depends(get_job_service),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> list[JobRequirementResponse]:
     """List extracted requirements for a job description."""
     requirements = await service.get_requirements(
         job_id=id,
-        user_id=DEFAULT_USER_ID,
+        user_id=user_id,
         category=category,
         importance=importance,
     )
@@ -151,18 +160,19 @@ async def match_job(
     payload: JobMatchRequest,
     async_mode: bool = Query(False, description="Dispatch as background Celery task"),
     service: JobService = Depends(get_job_service),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> JobMatchResponse:
     """Run semantic matching against candidate Master Profile or a specific Resume Version."""
-    job = await service.get_job(id, DEFAULT_USER_ID)
+    job = await service.get_job(id, user_id)
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job description not found")
 
     if async_mode:
-        task = match_job_task.delay(str(id), payload.model_dump(), str(DEFAULT_USER_ID))
+        task = match_job_task.delay(str(id), payload.model_dump(), str(user_id))
         return JobMatchResponse(
             id=uuid.uuid4(),
             job_id=id,
-            user_id=DEFAULT_USER_ID,
+            user_id=user_id,
             profile_id=uuid.uuid4(),
             target_type=payload.target_type,
             overall_score=0.0,
@@ -176,7 +186,7 @@ async def match_job(
         )
 
     # Synchronous execution
-    match = await service.match_job(id, payload, DEFAULT_USER_ID)
+    match = await service.match_job(id, payload, user_id)
     if not match:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Failed to compute match")
     return match  # type: ignore[return-value]
@@ -186,9 +196,10 @@ async def match_job(
 async def list_job_matches(
     id: uuid.UUID,
     service: JobService = Depends(get_job_service),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> list[JobMatchResponse]:
     """List match history for a job description."""
-    matches = await service.list_matches(id, DEFAULT_USER_ID)
+    matches = await service.list_matches(id, user_id)
     return matches  # type: ignore[return-value]
 
 
@@ -197,9 +208,10 @@ async def get_job_match(
     id: uuid.UUID,
     match_id: uuid.UUID,
     service: JobService = Depends(get_job_service),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> JobMatchResponse:
     """Get detailed match results, component scores, and requirement evidence breakdown."""
-    match = await service.get_match(id, match_id, DEFAULT_USER_ID)
+    match = await service.get_match(id, match_id, user_id)
     if not match:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match record not found")
     return match  # type: ignore[return-value]

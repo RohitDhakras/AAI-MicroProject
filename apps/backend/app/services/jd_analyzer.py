@@ -208,11 +208,18 @@ class JobDescriptionAnalyzer:
         if loaded_job:
             job = loaded_job
 
-        normalized_text = self.extractor.normalize_text(job.raw_text)
+        # Guardrail: the job text comes from outside. Instruction-like lines ("ignore previous
+        # instructions", fake <system> tags) are removed before ANY extraction, so they never
+        # become requirements and never reach the language model. The stored raw text is unchanged.
+        screened_text, injected = screen_untrusted_text(job.raw_text)
+        if injected:
+            logger.warning("jd_prompt_injection_removed", job_id=str(job.id), lines=injected[:5])
+
+        normalized_text = self.extractor.normalize_text(screened_text)
         job.normalized_text = normalized_text
 
         # 1. Deterministic Rule-Based Extraction (Always available)
-        rule_items = self.extractor.parse_sections_and_items(job.raw_text)
+        rule_items = self.extractor.parse_sections_and_items(screened_text)
 
         # 2. Optional LLM Structured Extraction
         llm_items: list[LLMRequirementItem] = []
@@ -230,9 +237,7 @@ class JobDescriptionAnalyzer:
             try:
                 # Guardrail: the job text comes from outside. Drop instruction-like lines and
                 # mark the rest as data before it reaches the model.
-                safe_text, injected = screen_untrusted_text(job.raw_text, max_chars=4000)
-                if injected:
-                    logger.warning("jd_prompt_injection_removed", job_id=str(job.id), lines=injected[:5])
+                safe_text = screened_text[:4000]
                 prompt = (
                     "Extract structured requirements from this job description.\n"
                     "Identify requirements, categories (SKILL, EXPERIENCE, EDUCATION, RESPONSIBILITY, CERTIFICATION, DOMAIN_KNOWLEDGE, OTHER), "
@@ -252,7 +257,7 @@ class JobDescriptionAnalyzer:
                 if res and res.requirements:
                     # Guardrail: keep only requirements that can be found in the job text.
                     grounded, dropped = ground_llm_requirements(
-                        list(res.requirements), job.raw_text, get_settings().LLM_MAX_REQUIREMENTS
+                        list(res.requirements), screened_text, get_settings().LLM_MAX_REQUIREMENTS
                     )
                     if dropped:
                         logger.warning("jd_llm_ungrounded_dropped", job_id=str(job.id), dropped=dropped)

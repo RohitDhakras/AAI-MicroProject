@@ -478,13 +478,11 @@ async def apply_suggestions(ctx: Any) -> dict[str, Any]:
         version_id=uuid.UUID(version_id),
         payload=ApplySuggestionsRequest(
             suggestion_ids=[uuid.UUID(i) for i in ids],
-            change_summary=(
-                f"Career Agent run {ctx.run_id}: applied {len(ids)} "
-                "Truth Guard-verified suggestions"
-            ),
+            change_summary=f"Tailored by the Career Agent: {len(ids)} changes checked by Truth Guard",
             trigger_match=False,  # verify_match does the scoring itself
         ),
         db=ctx.db,
+        user_id=uuid.UUID(ctx.user_id),
     )
 
     new_id = str(resp.new_version_id)

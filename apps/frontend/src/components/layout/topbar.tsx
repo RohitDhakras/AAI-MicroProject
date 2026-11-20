@@ -14,6 +14,8 @@ const routeLabels: Record<string, string> = {
   "/resumes": "Resumes",
   "/jobs": "Job Descriptions",
   "/applications": "Applications Tracker",
+  "/agent": "Career Agent",
+  "/batch": "Batch Scoring",
   "/settings": "Account Settings",
 };
 

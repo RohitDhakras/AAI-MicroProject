@@ -36,6 +36,7 @@ RUN uv pip install --system \
     python-multipart \
     pypdf \
     python-docx \
+    reportlab \
     psycopg2-binary \
     pytest \
     pytest-asyncio \

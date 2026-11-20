@@ -1,5 +1,6 @@
 "use client";
 
+import { authHeaders } from "@/lib/api/client";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -101,6 +102,7 @@ export default function ResumeUploadPage() {
         {
           method: "POST",
           body: formData,
+          headers: authHeaders(),
         }
       );
 

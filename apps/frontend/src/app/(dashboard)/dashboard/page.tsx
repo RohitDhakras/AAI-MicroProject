@@ -90,7 +90,7 @@ export default function DashboardPage() {
                 ? "You haven't added a resume yet. Upload your existing PDF or build one from your profile."
                 : jobCount === 0
                 ? "You have a master resume! Now paste a target job description to compute your match score."
-                : "You have target jobs on file. Run tailoring to generate grounded ATS-ready bullet points."}
+                : "You have a resume and target jobs. Let the Career Agent tailor your resume for a job, using only facts from your profile."}
             </p>
           </div>
           <div>
@@ -107,9 +107,9 @@ export default function DashboardPage() {
                 </Button>
               </Link>
             ) : (
-              <Link href="/jobs">
+              <Link href="/agent">
                 <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl gap-1.5 shadow-xs">
-                  View Job Matches <ArrowRight className="h-3.5 w-3.5" />
+                  Run the Career Agent <ArrowRight className="h-3.5 w-3.5" />
                 </Button>
               </Link>
             )}

@@ -199,3 +199,7 @@ scratch_*.py
 _rf_snapshot.tgz
 apps/backend/d:/
 storage/
+
+# Local only: archived college demo and files marked for deletion
+_archive/
+_to_delete/

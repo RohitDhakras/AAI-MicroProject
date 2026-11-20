@@ -18,7 +18,7 @@ Any MCP client (MCP Inspector, Claude Desktop) ┘
   memory with the call. The server runs the tool in its own database session and returns the result
   and the updated working memory.
 * The trail shows every call as `Executed <tool> (attempt n): ok=True … via MCP`, and the
-  **Show technical details → Tool calls (MCP)** tab lists them.
+  **Tool calls (MCP)** tab on each run page in the web app lists them.
 * In the distributed set-up each worker runs its own copy of the MCP server on `127.0.0.1:8765`, so the
   work stays on the worker.
 * `AGENT_TOOL_TRANSPORT=direct` switches back to plain Python calls (the unit tests use this).
@@ -46,6 +46,8 @@ npx @modelcontextprotocol/inspector
 ```
 
 Choose transport **Streamable HTTP**, URL `http://localhost:8000/mcp/`, then *Connect* → *Tools*.
+
+To act as your own account, add the header `Authorization: Bearer <token>` (the token you get from `POST /api/v1/auth/login`). Without it the read and write tools use the demo account.
 
 **Claude Desktop** (needs Node.js) – add to `claude_desktop_config.json`:
 
@@ -92,7 +94,14 @@ with a 60% target."* Write tools first answer `needs_confirmation`; the client t
 | 16 | **MCP host check**: requests addressed to any host other than this machine / the compose services are rejected (DNS-rebinding protection, HTTP 421). | `mcp_server/server.py` |
 | 17 | **MCP failure handling**: if the MCP server cannot be reached the step fails as a retryable error, so the agent diagnoses and retries instead of crashing. | `executor.py` |
 
+### Added with the web app and accounts
+| # | Guardrail | Where |
+|---|---|---|
+| 18 | **Screening on every path**: the injection screen now runs before the rule-based extractor too, not only before the language model. | `jd_analyzer.py` |
+| 19 | **Per-account data**: jobs, applications, tailoring, agent runs and the MCP read/write tools all use the logged-in account (MCP reads the Bearer token). | `endpoints/*.py`, `mcp_server/server.py` |
+| 20 | **Batch ownership**: students added in Batch Scoring belong to the account that added them (`users.managed_by`); a batch may only use that account's students and jobs. | `cluster.py`, migration `011_user_managed_by` |
+
 Settings (in `.env`): `AGENT_TOOL_TRANSPORT`, `MCP_INTERNAL_TOKEN`, `MCP_WRITE_LIMIT_PER_MINUTE`,
 `AGENT_TOOL_TIMEOUT_SECONDS`, `AGENT_MAX_ACTIVE_RUNS_PER_USER`, `AGENT_MAX_HUMAN_ROUNDS`, `JD_MAX_CHARS`.
 
-Tests: `tests/backend/test_guardrails_mcp.py`.
+Tests: `tests/backend/test_guardrails_mcp.py`, `tests/backend/test_resume_export.py`.

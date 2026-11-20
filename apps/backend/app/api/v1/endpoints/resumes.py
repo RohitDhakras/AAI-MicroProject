@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -123,6 +124,37 @@ async def get_resume_version(
     if not version:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume version not found")
     return version  # type: ignore[return-value]
+
+
+@router.get("/{id}/versions/{version_id}/export")
+async def export_resume_version(
+    id: uuid.UUID,
+    version_id: uuid.UUID,
+    format: str = Query("pdf", pattern="^(pdf|docx)$"),
+    template: str = Query("classic", pattern="^(classic|modern)$"),
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    service: ResumeService = Depends(get_resume_service),
+) -> Response:
+    """Download a resume version as a formatted PDF or Word file."""
+    import re
+
+    from app.services.resume_export import export_resume
+
+    version = await service.get_version(id, version_id, user_id)
+    if not version:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume version not found")
+    text = version.extracted_text or ""
+    if not text.strip():
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="This version has no text to export")
+    data, media_type, ext = export_resume(text, format, template)
+    first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "resume")
+    stem = re.sub(r"[^A-Za-z0-9]+", "_", first_line)[:40].strip("_") or "resume"
+    filename = f"{stem}_v{version.version_number}.{ext}"
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.post("/{id}/versions/{version_id}/clone", response_model=ResumeVersionResponse, status_code=status.HTTP_201_CREATED)

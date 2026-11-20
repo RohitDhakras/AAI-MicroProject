@@ -33,6 +33,7 @@ import { LoadingState } from "@/components/shared/loading-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { useResumeDetail } from "@/lib/hooks/use-resumes";
 import { formatRelativeTime } from "@/lib/utils";
+import { ResumeDownload } from "@/components/agent/agent-ui";
 import type { ResumeVersion } from "@/types/resume";
 
 export default function ResumeDetailPage() {
@@ -299,7 +300,7 @@ export default function ResumeDetailPage() {
           {selectedVersion ? (
             <Card className="h-full flex flex-col">
               <CardHeader className="p-5 pb-3 border-b">
-                <div className="flex items-center justify-between">
+                <div className="flex items-start justify-between gap-3">
                   <div>
                     <CardTitle className="text-base font-semibold flex items-center gap-2">
                       <FileCode className="h-4 w-4 text-primary" />
@@ -308,6 +309,11 @@ export default function ResumeDetailPage() {
                     <CardDescription className="text-xs mt-0.5">
                       Created {formatRelativeTime(selectedVersion.created_at)}
                     </CardDescription>
+                    {selectedVersion.extracted_text && (
+                      <div className="mt-3">
+                        <ResumeDownload resumeId={resume.id} versionId={selectedVersion.id} compact />
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <Link href={`/resumes/${resume.id}/tailor?versionId=${selectedVersion.id}`}>

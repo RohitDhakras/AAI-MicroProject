@@ -63,6 +63,17 @@ def _experience_line(skill: str, exp: dict) -> str:
     return f"Used {_skill_name(skill)} as {role} at {company}."
 
 
+def _evidence_sentence(text: str, skill: str) -> str | None:
+    """The candidate's own sentence that mentions the skill (their words, so it stays truthful)."""
+    import re
+
+    for part in re.split(r"(?<=[.!?])\s+|\n+|\s*[\u2022\-]\s+", text or ""):
+        part = part.strip(" .")
+        if 12 <= len(part) <= 220 and skill.lower() in part.lower():
+            return part[0].upper() + part[1:] + "."
+    return None
+
+
 def _clean_title(title: str) -> str:
     """Project title without dates or extra parts ("Notes App (Jan 2025 - Mar 2025) | x" -> "Notes App")."""
     import re
@@ -315,16 +326,19 @@ class ResumeTailoringService:
         # --- D. EXPERIENCE SECTION: REPHRASE ---
         # Look for candidate experience bullets that mention tools in the JD, and emphasize their impact
         experiences = kb.get("experiences", [])
+        # A skill the resume already shows needs no extra line: only bring in profile evidence the
+        # resume does not mention yet (re-stating it adds noise and does not change the match).
+        resume_lower = (resume_version.extracted_text or "").lower()
         for exp in experiences:
             # Check if this experience overlaps with target job
-            for sk in jd_skills_normalized:
-                if sk in exp["text"].lower():
+            for sk in sorted(jd_skills_normalized):
+                if sk in exp["text"].lower() and sk not in resume_lower:
                     # Suggest highlighting this experience
                     suggestions.append({
                         "section": "EXPERIENCE",
                         "suggestion_type": "EMPHASIZE",
                         "original_content": f"Experience as {exp['role']} at {exp['company']}",
-                        "proposed_content": _experience_line(sk, exp),
+                        "proposed_content": _evidence_sentence(exp["text"], sk) or _experience_line(sk, exp),
                         "reason": f"Highlight verified {_skill_name(sk)} usage in your role at {exp['company']} to directly address target job requirements.",
                         "evidence": [
                             {
@@ -341,13 +355,14 @@ class ResumeTailoringService:
         # --- E. PROJECTS SECTION: EMPHASIZE ---
         projects = kb.get("projects", [])
         for proj in projects:
-            for sk in jd_skills_normalized:
-                if sk in proj["text"].lower():
+            for sk in sorted(jd_skills_normalized):
+                if sk in proj["text"].lower() and sk not in resume_lower:
                     suggestions.append({
                         "section": "PROJECTS",
                         "suggestion_type": "EMPHASIZE",
                         "original_content": f"Project: {proj['title']}",
-                        "proposed_content": f"Built {_clean_title(proj['title'])} using {_skill_name(sk)}.",
+                        "proposed_content": _evidence_sentence(proj["text"], sk)
+                        or f"Built {_clean_title(proj['title'])} using {_skill_name(sk)}.",
                         "reason": f"Elevate project '{proj['title']}' demonstrating hands-on experience with {_skill_name(sk)}.",
                         "evidence": [
                             {

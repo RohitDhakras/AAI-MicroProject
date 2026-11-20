@@ -73,6 +73,19 @@ def _is_internal(ctx: Context | None) -> bool:
     return hmac.compare_digest(sent, get_settings().MCP_INTERNAL_TOKEN)
 
 
+def _caller(ctx: Context | None) -> uuid.UUID:
+    """The signed-in person behind an MCP call: the user in a Bearer token, else the local demo user."""
+    from app.core.security import decode_access_token
+
+    auth = _header(ctx, "authorization") or ""
+    scheme, _, token = auth.partition(" ")
+    if scheme.lower() == "bearer" and token:
+        user_id = decode_access_token(token)
+        if user_id:
+            return user_id
+    return DEFAULT_USER_ID
+
+
 def _client_key(ctx: Context | None) -> str:
     try:
         return str(ctx.client_id or "mcp-client")
@@ -123,7 +136,8 @@ async def run_pipeline_tool(tool: str, run_id: str, artifacts: dict[str, Any], i
         if run.status != "running":
             return {"error": "invalid_input", "message": f"run is '{run.status}', not running"}
         # job, person and target come from the stored run, never from the caller
-        rc = _build_ctx(rid, run.input_data or {}, artifacts=dict(artifacts or {}), with_fault=False)
+        params = {"user_id": str(run.user_id), **(run.input_data or {})}
+        rc = _build_ctx(rid, params, artifacts=dict(artifacts or {}), with_fault=False)
         rc.db = db
         try:
             data = await getattr(agent_tools, tool)(rc)
@@ -147,35 +161,35 @@ def _pipeline_handler(name: str):
 # --------------------------------------------------------------------------- read tools
 
 
-async def list_jobs() -> dict[str, Any]:
+async def list_jobs(ctx: Context) -> dict[str, Any]:
     """List the stored job descriptions (id, title, company)."""
     from app.models.job_description import JobDescription
 
     async with database.AsyncSessionLocal() as db:
-        rows = (await db.execute(select(JobDescription).where(JobDescription.user_id == DEFAULT_USER_ID)
+        rows = (await db.execute(select(JobDescription).where(JobDescription.user_id == _caller(ctx))
                                  .order_by(JobDescription.created_at.desc()).limit(100))).scalars().all()
         return {"jobs": [{"id": str(j.id), "title": j.title, "company": j.company, "location": j.location} for j in rows]}
 
 
-async def list_resumes() -> dict[str, Any]:
+async def list_resumes(ctx: Context) -> dict[str, Any]:
     """List the person's resumes and their versions (ids are used as base_resume_version_id)."""
     from app.services.resume_service import ResumeService
 
     async with database.AsyncSessionLocal() as db:
-        resumes = await ResumeService(db).list_resumes(DEFAULT_USER_ID)
+        resumes = await ResumeService(db).list_resumes(_caller(ctx))
         return {"resumes": [{
             "id": str(r.id), "title": r.title,
             "versions": [{"id": str(v.id), "version": v.version_number, "summary": v.change_summary} for v in r.versions],
         } for r in resumes]}
 
 
-async def get_run(run_id: str) -> dict[str, Any]:
+async def get_run(ctx: Context, run_id: str) -> dict[str, Any]:
     """Status of a tailoring run: plan steps, best score, and what it needs from the person if paused."""
     from app.models.agent import AgentRun
 
     rid = _uuid(run_id, "run_id")
     async with database.AsyncSessionLocal() as db:
-        run = (await db.execute(select(AgentRun).where(AgentRun.id == rid, AgentRun.user_id == DEFAULT_USER_ID))).scalars().first()
+        run = (await db.execute(select(AgentRun).where(AgentRun.id == rid, AgentRun.user_id == _caller(ctx)))).scalars().first()
         if run is None:
             return {"error": "not_found", "message": "run not found"}
         state = run.result_data or {}
@@ -191,14 +205,14 @@ async def get_run(run_id: str) -> dict[str, Any]:
         })
 
 
-async def get_run_trail(run_id: str, limit: int = 30) -> dict[str, Any]:
+async def get_run_trail(ctx: Context, run_id: str, limit: int = 30) -> dict[str, Any]:
     """The decisions the agent made in a run, newest last (at most 100)."""
     from app.models.agent import AgentEvent, AgentRun
 
     rid = _uuid(run_id, "run_id")
     limit = max(1, min(int(limit), 100))
     async with database.AsyncSessionLocal() as db:
-        owner = (await db.execute(select(AgentRun.id).where(AgentRun.id == rid, AgentRun.user_id == DEFAULT_USER_ID))).first()
+        owner = (await db.execute(select(AgentRun.id).where(AgentRun.id == rid, AgentRun.user_id == _caller(ctx)))).first()
         if owner is None:
             return {"error": "not_found", "message": "run not found"}
         events = (await db.execute(select(AgentEvent).where(AgentEvent.run_id == rid)
@@ -207,7 +221,7 @@ async def get_run_trail(run_id: str, limit: int = 30) -> dict[str, Any]:
                             "at": e.created_at.isoformat() if e.created_at else None} for e in reversed(events)]}
 
 
-async def get_tailored_resume(run_id: str) -> dict[str, Any]:
+async def get_tailored_resume(ctx: Context, run_id: str) -> dict[str, Any]:
     """Text of the resume version the run produced."""
     from app.models.agent import AgentRun
     from app.models.resume_version import ResumeVersion
@@ -215,7 +229,7 @@ async def get_tailored_resume(run_id: str) -> dict[str, Any]:
 
     rid = _uuid(run_id, "run_id")
     async with database.AsyncSessionLocal() as db:
-        run = (await db.execute(select(AgentRun).where(AgentRun.id == rid, AgentRun.user_id == DEFAULT_USER_ID))).scalars().first()
+        run = (await db.execute(select(AgentRun).where(AgentRun.id == rid, AgentRun.user_id == _caller(ctx)))).scalars().first()
         if run is None:
             return {"error": "not_found", "message": "run not found"}
         if not run.applied_resume_version_id:
@@ -245,7 +259,7 @@ async def add_job(ctx: Context, title: str, text: str, company: str | None = Non
     if stop:
         return stop
     async with database.AsyncSessionLocal() as db:
-        job = await JobService(db).create_job(payload, DEFAULT_USER_ID)
+        job = await JobService(db).create_job(payload, _caller(ctx))
         return {"id": str(job.id), "title": job.title, "company": job.company}
 
 
@@ -262,7 +276,7 @@ async def start_tailoring_run(ctx: Context, job_id: str, target_score_pct: int =
         return stop
     async with database.AsyncSessionLocal() as db:
         try:
-            run, run_ctx = await start_agent_run(db, DEFAULT_USER_ID, payload)
+            run, run_ctx = await start_agent_run(db, _caller(ctx), payload)
         except HTTPException as exc:
             return _http_error(exc)
     task = asyncio.create_task(background_agent_task(run.id, run_ctx))
@@ -282,7 +296,7 @@ async def answer_run(ctx: Context, run_id: str, action: str, confirm: bool = Fal
         return stop
     async with database.AsyncSessionLocal() as db:
         try:
-            status, job = await answer_agent_run(db, DEFAULT_USER_ID, _uuid(run_id, "run_id"), action)
+            status, job = await answer_agent_run(db, _caller(ctx), _uuid(run_id, "run_id"), action)
         except HTTPException as exc:
             return _http_error(exc)
     if job:

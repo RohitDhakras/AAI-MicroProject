@@ -150,6 +150,8 @@ async def start_agent_run(db: AsyncSession, user_id: uuid.UUID, payload: dict[st
     if active >= s.AGENT_MAX_ACTIVE_RUNS_PER_USER:
         raise HTTPException(status_code=429, detail=f"Too many runs in progress (limit {s.AGENT_MAX_ACTIVE_RUNS_PER_USER})")
 
+    # whose profile and resumes the agent works on: always the authenticated caller, set here on the server
+    payload["user_id"] = str(user_id)
     run = AgentRun(user_id=user_id, status="running", input_data=payload)
     db.add(run)
     await db.commit()
@@ -284,7 +286,7 @@ async def answer_agent_run(
     artifacts.pop("current_version_id", None)  # re-tailor from the original resume, not on top of the last attempt
     artifacts["human_rounds"] = rounds + 1
     state["artifacts"] = artifacts
-    ctx = _build_ctx(run.id, run.input_data or {}, artifacts=artifacts, with_fault=False)
+    ctx = _build_ctx(run.id, {"user_id": str(run.user_id), **(run.input_data or {})}, artifacts=artifacts, with_fault=False)
     await db.execute(update(AgentRun).where(AgentRun.id == run.id).values(status="running", result_data=state))
     await db.commit()
     return "running", (

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
+from app.core.dependencies import get_current_user_id
 from app.models.job_description import JobDescription
 from app.models.job_match import JobMatch
 from app.models.profile import Profile
@@ -31,7 +32,6 @@ from app.schemas.tailoring import (
 )
 from app.services.diff_service import diff_service
 from app.services.job_service import JobService
-from app.services.resume_service import DEFAULT_USER_ID
 from app.services.tailoring import resume_tailoring_service
 from app.services.truth_guard import truth_guard_service
 
@@ -43,6 +43,7 @@ async def trigger_resume_tailoring(
     version_id: uuid.UUID,
     payload: TailorTriggerRequest,
     db: AsyncSession = Depends(get_db),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> ResumeTailoringJobResponse:
     """Generate grounded, section-level tailoring suggestions verified by Truth Guard."""
     # 1. Fetch ResumeVersion
@@ -77,7 +78,7 @@ async def trigger_resume_tailoring(
             selectinload(Profile.educations),
             selectinload(Profile.certifications),
         )
-        .where(Profile.user_id == DEFAULT_USER_ID)
+        .where(Profile.user_id == user_id)
     )
     res_prof = await db.execute(stmt_prof)
     prof = res_prof.scalar_one_or_none()
@@ -87,7 +88,7 @@ async def trigger_resume_tailoring(
     # 4. Generate tailoring job and execute Truth Guard
     job = await resume_tailoring_service.create_tailoring_job(
         db=db,
-        user_id=DEFAULT_USER_ID,
+        user_id=user_id,
         resume_version=rv,
         job_description=jd,
         profile=prof,
@@ -113,6 +114,7 @@ async def get_tailoring_job(
     job_id: uuid.UUID,
     version_id: uuid.UUID | None = None,
     db: AsyncSession = Depends(get_db),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> ResumeTailoringJobResponse:
     """Retrieve full details of a tailoring job including suggestions, claims, and evidence."""
     stmt = (
@@ -133,6 +135,7 @@ async def get_tailoring_job(
 async def list_version_tailoring_jobs(
     version_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> list[ResumeTailoringJobResponse]:
     """List all tailoring runs performed for a specific resume version."""
     stmt = (
@@ -152,6 +155,7 @@ async def update_suggestion(
     suggestion_id: uuid.UUID,
     payload: SuggestionUpdateRequest,
     db: AsyncSession = Depends(get_db),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> ResumeSuggestionResponse:
     """Review, accept, reject, or edit a tailoring suggestion with re-verification."""
     stmt = (
@@ -185,7 +189,7 @@ async def update_suggestion(
                 selectinload(Profile.educations),
                 selectinload(Profile.certifications),
             )
-            .where(Profile.user_id == DEFAULT_USER_ID)
+            .where(Profile.user_id == user_id)
         )
         res_prof = await db.execute(stmt_prof)
         prof = res_prof.scalar_one_or_none()
@@ -228,6 +232,7 @@ async def apply_suggestions(
     version_id: uuid.UUID,
     payload: ApplySuggestionsRequest,
     db: AsyncSession = Depends(get_db),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> TailoringApplyResponse:
     """Create new immutable ResumeVersion applying accepted suggestions, compute diff and re-score."""
     # 1. Fetch parent ResumeVersion
@@ -282,7 +287,7 @@ async def apply_suggestions(
         structured_snapshot=updated_snapshot,
         change_summary=payload.change_summary or f"Applied {len(suggestions)} tailored suggestions from version {parent_vnum}",
         status="READY",
-        created_by=DEFAULT_USER_ID,
+        created_by=user_id,
     )
     db.add(new_version)
     await db.commit()
@@ -344,7 +349,7 @@ async def apply_suggestions(
                 target_type="RESUME_VERSION",
                 resume_version_id=new_version.id,
             ),
-            user_id=DEFAULT_USER_ID,
+            user_id=user_id,
         )
 
         if after_match:
@@ -381,6 +386,7 @@ async def get_version_diff(
     version_id: uuid.UUID,
     compare_version_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    user_id: uuid.UUID = Depends(get_current_user_id),
 ) -> VersionDiffResponse:
     """Compare two resume versions and return line-by-line diff and section metrics."""
     stmt_v1 = select(ResumeVersion).where(ResumeVersion.id == version_id)

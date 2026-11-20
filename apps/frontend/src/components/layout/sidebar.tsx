@@ -13,6 +13,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
+  Bot,
+  Users,
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { SystemHealth } from "@/components/shared/system-health";
@@ -30,10 +32,12 @@ const primaryNav: NavItem[] = [
   { label: "Master Profile", href: "/profile", icon: User },
   { label: "Resumes", href: "/resumes", icon: FileText },
   { label: "Job Descriptions", href: "/jobs", icon: Briefcase },
+  { label: "Career Agent", href: "/agent", icon: Bot },
   { label: "Applications", href: "/applications", icon: ClipboardList },
 ];
 
 const secondaryNav: NavItem[] = [
+  { label: "Batch Scoring", href: "/batch", icon: Users },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 

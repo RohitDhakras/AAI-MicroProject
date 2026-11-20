@@ -1,3 +1,4 @@
+import { authHeaders } from "@/lib/api/client";
 import { apiClient } from "./client";
 import type {
   ResumeItem,
@@ -71,6 +72,7 @@ export const resumesApi = {
     const response = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/resumes/${resumeId}/versions/upload`, {
       method: "POST",
       body: formData,
+      headers: authHeaders(),
     });
 
     if (!response.ok) {
