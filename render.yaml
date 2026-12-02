@@ -29,9 +29,9 @@ services:
     region: singapore
     dockerfilePath: ./apps/backend/Dockerfile
     dockerContext: ./apps/backend
-    # Run the database migrations, then start the API on Render's port. The Career Agent calls the
-    # MCP tools on this same server, so AGENT_MCP_URL points at its own port.
-    dockerCommand: sh -c "export AGENT_MCP_URL=http://127.0.0.1:$PORT/mcp/ && alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'"
+    # render-start.sh runs the database migrations, then starts the API on Render's port.
+    # (Render doesn't run this through a shell, so no quotes or && here.)
+    dockerCommand: sh render-start.sh
     healthCheckPath: /api/v1/health
     envVars:
       - key: ENVIRONMENT
