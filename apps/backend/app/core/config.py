@@ -67,6 +67,15 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------ #
     API_V1_PREFIX: str = "/api/v1"
     ALLOWED_ORIGINS: list[str] = ["http://localhost:3000"]
+    # Optional pattern for extra allowed origins, e.g. the Render frontend:
+    # https://resumeforge-web[a-z0-9-]*\.onrender\.com
+    ALLOWED_ORIGIN_REGEX: str = ""
+
+    # Run the batch-scoring workers inside this server instead of separate containers
+    # (for hosts like Render's free plan). 0 = off; use worker containers via CLUSTER_WORKERS.
+    EMBEDDED_WORKERS: int = 0
+    EMBEDDED_WORKER_CAPACITY: int = 1
+    EMBEDDED_WORKER_RESTART_SECONDS: int = 30
 
     # ------------------------------------------------------------------ #
     # Database  (required — no default)
@@ -113,6 +122,15 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------ #
     # Validators
     # ------------------------------------------------------------------ #
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def use_async_postgres_driver(cls, v: str) -> str:
+        """Hosting platforms (e.g. Render) give "postgres://" or "postgresql://" URLs; the app needs asyncpg."""
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+asyncpg://" + v[len(prefix):]
+        return v
+
     @field_validator("ENVIRONMENT")
     @classmethod
     def validate_environment(cls, v: str) -> str:

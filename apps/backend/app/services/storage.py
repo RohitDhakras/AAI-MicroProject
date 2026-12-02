@@ -40,8 +40,8 @@ class LocalStorageProvider(StorageProvider):
 
     def __init__(self, base_dir: Path | str | None = None) -> None:
         if base_dir is None:
-            # Default to storage directory in project root
-            self.base_dir = Path("d:/ResumeForge/storage/resumes")
+            # STORAGE_DIR (e.g. /tmp/resumeforge on Render) wins; the old default stays for local setups.
+            self.base_dir = Path(os.environ.get("STORAGE_DIR") or "d:/ResumeForge/storage/resumes")
         else:
             self.base_dir = Path(base_dir)
         self.base_dir.mkdir(parents=True, exist_ok=True)

@@ -30,8 +30,11 @@ TERMINAL = {"succeeded", "escalated", "failed", "awaiting_human"}
 
 
 class WorkerService:
-    def __init__(self, name: str, capacity: int = 2) -> None:
+    def __init__(self, name: str, capacity: int = 2, on_crash=None) -> None:
         self.name = name
+        # Embedded workers (several inside one server) must not end the whole process on "Crash";
+        # they pass a callback that stops just this worker instead.
+        self.on_crash = on_crash
         self.capacity = capacity
         self.active: set[str] = set()
         self.completed = 0
@@ -67,7 +70,10 @@ class WorkerService:
 
     async def Crash(self, request: bytes, context: grpc.aio.ServicerContext) -> bytes:
         logger.warning("worker_crash_requested", worker=self.name)
-        asyncio.get_running_loop().call_later(0.2, lambda: os._exit(1))
+        if self.on_crash is not None:
+            asyncio.get_running_loop().call_later(0.2, lambda: asyncio.ensure_future(self.on_crash()))
+        else:
+            asyncio.get_running_loop().call_later(0.2, lambda: os._exit(1))
         return encode({})
 
     # ------------------------------------------------------------ execution

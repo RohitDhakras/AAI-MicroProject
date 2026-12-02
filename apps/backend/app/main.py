@@ -56,7 +56,21 @@ def create_app() -> FastAPI:
             environment=settings.ENVIRONMENT,
             debug=settings.DEBUG,
         )
+        import os
+
         from app.cluster.coordinator import get_coordinator
+
+        embedded_cluster = None
+        if settings.EMBEDDED_WORKERS > 0:
+            from app.cluster.embedded import EmbeddedCluster
+
+            embedded_cluster = EmbeddedCluster(
+                settings.EMBEDDED_WORKERS,
+                capacity=settings.EMBEDDED_WORKER_CAPACITY,
+                restart_seconds=settings.EMBEDDED_WORKER_RESTART_SECONDS,
+            )
+            await embedded_cluster.start()
+            os.environ.setdefault("CLUSTER_WORKERS", ",".join(embedded_cluster.addresses))
 
         coordinator = get_coordinator()
         if coordinator is not None:
@@ -66,6 +80,8 @@ def create_app() -> FastAPI:
             yield
         if coordinator is not None:
             await coordinator.stop()
+        if embedded_cluster is not None:
+            await embedded_cluster.stop()
         logger.info("resumeforge_shutdown", app_name=settings.APP_NAME)
 
     # Disable interactive docs in production to reduce attack surface.
@@ -90,6 +106,7 @@ def create_app() -> FastAPI:
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.ALLOWED_ORIGINS,
+        allow_origin_regex=settings.ALLOWED_ORIGIN_REGEX or None,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

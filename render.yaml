@@ -1,0 +1,102 @@
+# Render Blueprint for ResumeForge (free plan).
+# Render -> New -> Blueprint -> pick this repo. It creates everything below.
+#
+# Everything runs on the free plan: web app, API (Career Agent, MCP server, Version Review),
+# Postgres + pgvector, Redis, and Batch Scoring. Free Render services can't receive private network
+# traffic, so the batch workers run inside the API service (EMBEDDED_WORKERS): three gRPC workers on
+# their own internal ports, with the same coordinator, heartbeats, dispatch and crash recovery.
+
+databases:
+  - name: resumeforge-db
+    plan: free
+    region: singapore
+    databaseName: resumeforge
+    user: resumeforge
+
+services:
+  # ---------------------------------------------------------------- Redis (Key Value)
+  - type: keyvalue
+    name: resumeforge-redis
+    plan: free
+    region: singapore
+    ipAllowList: []          # empty = reachable only from services in this account (private network)
+
+  # ---------------------------------------------------------------- Backend API (FastAPI + agent + MCP)
+  - type: web
+    name: resumeforge-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./apps/backend/Dockerfile
+    dockerContext: ./apps/backend
+    # Run the database migrations, then start the API on Render's port. The Career Agent calls the
+    # MCP tools on this same server, so AGENT_MCP_URL points at its own port.
+    dockerCommand: sh -c "export AGENT_MCP_URL=http://127.0.0.1:$PORT/mcp/ && alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'"
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: info
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: resumeforge-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: resumeforge-redis
+          property: connectionString
+      - key: CELERY_BROKER_URL
+        fromService:
+          type: keyvalue
+          name: resumeforge-redis
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          type: keyvalue
+          name: resumeforge-redis
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: MCP_INTERNAL_TOKEN
+        generateValue: true
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false          # Render asks for it when you create the Blueprint
+      - key: ALLOWED_ORIGINS
+        value: '["http://localhost:3000"]'
+      - key: ALLOWED_ORIGIN_REGEX
+        value: 'https://resumeforge-web[a-z0-9-]*\.onrender\.com'
+      - key: STORAGE_DIR
+        value: /tmp/resumeforge    # free plan has no disk: uploaded files are temporary (text stays in Postgres)
+      - key: EMBEDDED_WORKERS
+        value: "3"                 # batch workers worker1..worker3 inside this service
+      - key: EMBEDDED_WORKER_CAPACITY
+        value: "1"                 # one run at a time each (free plan has 512 MB)
+      - key: EMBEDDED_WORKER_RESTART_SECONDS
+        value: "30"                # a "crashed" worker comes back after 30 s
+      - key: AGENT_FAULT_INJECTION_ENABLED
+        value: "true"              # shows the "simulate a failure" demo option
+
+  # ---------------------------------------------------------------- Frontend (Next.js)
+  - type: web
+    name: resumeforge-web
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: apps/frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: NEXT_PUBLIC_API_URL
+        sync: false          # the backend's address, e.g. https://resumeforge-api.onrender.com (no trailing slash)
