@@ -4,6 +4,7 @@ import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "@/lib/auth-context";
 import { Toaster } from "sonner";
+import { ActivityIndicator } from "@/components/shared/activity-indicator";
 
 function makeQueryClient() {
   return new QueryClient({
@@ -45,6 +46,7 @@ export function Providers({ children }: ProvidersProps) {
       <AuthProvider>
         {children}
         <Toaster position="top-right" richColors />
+        <ActivityIndicator />
       </AuthProvider>
     </QueryClientProvider>
   );

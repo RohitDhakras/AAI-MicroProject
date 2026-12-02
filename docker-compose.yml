@@ -197,6 +197,24 @@ services:
       AGENT_MCP_URL: http://127.0.0.1:8765/mcp/   # this worker's own MCP tool server
 
   # ---------------------------------------------------------------------------
+  # Ollama – optional local LLM + embeddings (the backend reaches it at http://ollama:11434).
+  # Off by default (it downloads several GB). With LLM_PROVIDER=gemini it is not needed.
+  # To use it: set LLM_PROVIDER=ollama, then
+  #   docker compose --profile ollama up -d
+  #   docker compose exec ollama ollama pull llama3.2:3b
+  #   docker compose exec ollama ollama pull nomic-embed-text
+  # ---------------------------------------------------------------------------
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    container_name: resumeforge-ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    networks:
+      - resumeforge-network
+
+  # ---------------------------------------------------------------------------
   # Frontend – Next.js application
   # ---------------------------------------------------------------------------
   frontend:
@@ -227,6 +245,8 @@ volumes:
   postgres_data:
     driver: local
   redis_data:
+    driver: local
+  ollama_data:
     driver: local
 
 # =============================================================================

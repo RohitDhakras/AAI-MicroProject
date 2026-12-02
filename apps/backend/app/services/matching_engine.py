@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 from dataclasses import asdict, dataclass, field
 
 import structlog
@@ -22,6 +23,57 @@ from app.services.normalizer import skill_normalizer
 
 logger = structlog.get_logger(__name__)
 
+
+
+# ---------------------------------------------------------------------------
+# Education requirements: compare degree level and field, not wording.
+# "B.E. in Computer Engineering" satisfies "B.E. / B.Tech in Computer Engineering, IT or a related field".
+# ---------------------------------------------------------------------------
+_DEGREE_LEVELS: list[tuple[int, re.Pattern[str]]] = [
+    (3, re.compile(r"\b(ph\.?\s?d|doctorate)\b", re.IGNORECASE)),
+    (2, re.compile(r"\b(m\.?\s?tech|m\.\s?e\.?|m\.?\s?sc|mca|m\.?\s?s\.?|master(?:'s)?|mba|post[- ]?graduate)\b", re.IGNORECASE)),
+    (1, re.compile(r"\b(b\.?\s?com|b\.?\s?a\b|bba|b\.?\s?tech|b\.\s?e\.?|be\b|b\.?\s?sc|bca|b\.?\s?s\.?|bachelor(?:'s)?|undergraduate|graduate|degree)\b", re.IGNORECASE)),
+]
+# Fields counted as "computer-related" (matched as whole words).
+_TECH_FIELD_PATTERNS = {
+    "computer": re.compile(r"\bcomputer", re.IGNORECASE),
+    "it": re.compile(r"\b(it|information technology)\b", re.IGNORECASE),
+    "software": re.compile(r"\bsoftware\b", re.IGNORECASE),
+    "electronics": re.compile(r"\belectronics?\b", re.IGNORECASE),
+    "data": re.compile(r"\bdata science\b", re.IGNORECASE),
+    "ai": re.compile(r"\b(ai|artificial intelligence|machine learning)\b", re.IGNORECASE),
+    "telecom": re.compile(r"\btelecommunications?\b", re.IGNORECASE),
+}
+
+
+def _fields_in(text: str) -> set[str]:
+    return {name for name, pattern in _TECH_FIELD_PATTERNS.items() if pattern.search(text)}
+
+
+def _degree_level(text: str) -> int:
+    for level, pattern in _DEGREE_LEVELS:
+        if pattern.search(text):
+            return level
+    return 0
+
+
+def _education_verdict(requirement_text: str, education_texts: list[tuple[str, Any]]) -> tuple[str, Any, str]:
+    """(status, best education evidence, explanation) for an education requirement."""
+    required_level = _degree_level(requirement_text) or 1
+    lowered_requirement = requirement_text.lower()
+    allows_related = any(word in lowered_requirement for word in ("related", "equivalent", "any discipline", "any stream"))
+    required_fields = _fields_in(requirement_text)
+
+    best: tuple[str, Any, str] = ("MISSING", None, "No degree in the profile meets this education requirement.")
+    for text, evidence in education_texts:
+        if _degree_level(text) < required_level:
+            continue
+        candidate_fields = _fields_in(text)
+        field_matches = not required_fields or bool(candidate_fields & required_fields)
+        if field_matches or (allows_related and candidate_fields):
+            return "MATCHED", evidence, f"Degree meets the requirement: {evidence.entity_name}."
+        best = ("PARTIAL", evidence, f"Degree level meets the requirement but the field differs: {evidence.entity_name}.")
+    return best
 
 @dataclass
 class MatchingWeights:
@@ -341,6 +393,7 @@ class MatchingEngine:
                 if open_to_freshers:
                     status = "MATCHED"
                     confidence_score = 1.0
+                    best_ev = None  # nothing to prove: don't attach an unrelated project as "evidence"
                     explanation = "The job is open to freshers, so no minimum experience is needed."
                 elif exp_evs and (req_years is None or cand_years >= req_years):
                     status = "MATCHED"
@@ -361,6 +414,12 @@ class MatchingEngine:
                     status = "MISSING"
                     confidence_score = best_sim
                     explanation = "No matching candidate experience found for this requirement."
+            elif req.category == "EDUCATION" and any(ev.entity_type == "EDUCATION" for ev, _ in evidence_vectors):
+                education_texts = [(f"{ev.entity_name} {ev.text_content}", ev) for ev, _ in evidence_vectors
+                                   if ev.entity_type == "EDUCATION"]
+                status, education_evidence, explanation = _education_verdict(req.text or "", education_texts)
+                best_ev = education_evidence or best_ev
+                confidence_score = 0.95 if status == "MATCHED" else (0.6 if status == "PARTIAL" else best_sim)
             elif is_lexical_exact or best_sim >= self.config.match_threshold:
                 status = "MATCHED"
                 confidence_score = max(best_sim, 0.90 if is_lexical_exact else best_sim)

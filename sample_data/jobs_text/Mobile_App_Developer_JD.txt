@@ -1,0 +1,25 @@
+                    Mobile App Developer (Flutter)
+PocketWorks | Bengaluru, India | Full-time
+
+
+About the role
+PocketWorks builds consumer apps for fitness and finance. You will build and ship features on
+Android and iOS.
+
+Responsibilities
+• Build mobile apps with Flutter and Dart.
+• Integrate REST APIs and Firebase.
+• Fix bugs and improve app performance.
+• Work with designers using Figma.
+
+Required skills
+• Hands-on experience with Flutter or React Native.
+• Knowledge of Dart or JavaScript.
+• Understanding of REST APIs.
+• Familiarity with Git and GitHub.
+
+Preferred skills
+• Firebase.
+• Android development.
+• Unit testing.
+

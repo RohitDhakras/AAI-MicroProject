@@ -241,6 +241,25 @@ async def get_tailored_resume(ctx: Context, run_id: str) -> dict[str, Any]:
         return {"version_id": str(rv.id), "version": rv.version_number, "best_score_pct": run.best_score_pct, "text": text}
 
 
+async def review_resume_versions(ctx: Context, resume_id: str, base_version_id: str, compare_version_id: str,
+                                 job_id: str | None = None) -> dict[str, Any]:
+    """Compare two versions of a resume: which is better for a job, what each change did, and any line the profile does not back up (possible hallucination)."""
+    from app.services.version_review import VersionReviewAgent, VersionReviewError
+
+    async with database.AsyncSessionLocal() as db:
+        try:
+            result = await VersionReviewAgent(db).review(
+                user_id=_caller(ctx),
+                resume_id=_uuid(resume_id, "resume_id"),
+                base_version_id=_uuid(base_version_id, "base_version_id"),
+                compare_version_id=_uuid(compare_version_id, "compare_version_id"),
+                job_id=_uuid(job_id, "job_id") if job_id else None,
+            )
+        except VersionReviewError as exc:
+            return {"error": "bad_request", "message": str(exc)}
+        return _json_safe(result)
+
+
 # --------------------------------------------------------------------------- write tools (guarded)
 
 
@@ -343,6 +362,7 @@ def create_mcp_server() -> FastMCP:
     server.add_tool(get_run, annotations=ToolAnnotations(title="Get run", readOnlyHint=True, openWorldHint=False))
     server.add_tool(get_run_trail, annotations=ToolAnnotations(title="Get run trail", readOnlyHint=True, openWorldHint=False))
     server.add_tool(get_tailored_resume, annotations=ToolAnnotations(title="Get tailored resume", readOnlyHint=True, openWorldHint=False))
+    server.add_tool(review_resume_versions, annotations=ToolAnnotations(title="Review resume versions", readOnlyHint=True, openWorldHint=False))
     server.add_tool(add_job, annotations=ToolAnnotations(title="Add job", readOnlyHint=False, destructiveHint=False, openWorldHint=False))
     server.add_tool(start_tailoring_run, annotations=ToolAnnotations(title="Start tailoring run", readOnlyHint=False, destructiveHint=False, openWorldHint=False))
     server.add_tool(answer_run, annotations=ToolAnnotations(title="Answer a paused run", readOnlyHint=False, destructiveHint=False, openWorldHint=False))

@@ -436,7 +436,7 @@ export default function ApplicationsPage() {
               <Button type="button" variant="outline" onClick={() => setCreateModalOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={isCreating || !form.company.trim() || !form.position.trim()}>
+              <Button type="submit" disabled={isCreating || !form.company.trim() || !form.position.trim()} loading={isCreating}>
                 {isCreating ? "Logging..." : "Log Application"}
               </Button>
             </DialogFooter>

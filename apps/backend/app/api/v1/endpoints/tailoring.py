@@ -32,6 +32,7 @@ from app.schemas.tailoring import (
 )
 from app.services.diff_service import diff_service
 from app.services.job_service import JobService
+from app.services.resume_service import ResumeService
 from app.services.tailoring import resume_tailoring_service
 from app.services.truth_guard import truth_guard_service
 
@@ -227,6 +228,65 @@ async def update_suggestion(
     return sug  # type: ignore[return-value]
 
 
+def _clean_entry_name(original_content: str | None) -> str:
+    """"Project: Notes App" / "Experience as Intern at Acme" -> a readable name."""
+    text = (original_content or "").strip()
+    for prefix in ("Project:", "Experience as"):
+        if text.startswith(prefix):
+            return text[len(prefix):].strip()
+    return text
+
+
+def _relevant_entries(snapshot: dict[str, Any], job_skills: set[str]) -> list[dict[str, Any]]:
+    """Projects and roles in this version that show the job's skills, most relevant first."""
+    entries: list[dict[str, Any]] = []
+    for kind, key in (("project", "projects"), ("experience", "experience")):
+        for entry in snapshot.get(key) or []:
+            if not isinstance(entry, dict):
+                continue
+            name = entry.get("title") or entry.get("name") or entry.get("role") or ""
+            entry_text = " ".join([name, str(entry.get("description") or "")] + [str(b) for b in entry.get("bullets") or []]).lower()
+            shown = sorted(skill for skill in job_skills if skill and skill in entry_text)
+            if name and shown:
+                entries.append({"kind": kind, "name": name.split(" | ")[0].strip(), "job_skills_shown": shown})
+    entries.sort(key=lambda e: len(e["job_skills_shown"]), reverse=True)
+    return entries[:5]
+
+
+async def _tailoring_metadata(
+    db: AsyncSession, parent_rv: ResumeVersion, suggestions: list[Any], updated_snapshot: dict[str, Any]
+) -> dict[str, Any]:
+    """What a tailored version is for: the job, the version it came from, and what was emphasised."""
+    job = None
+    tailoring_job_ids = {s.tailoring_job_id for s in suggestions if getattr(s, "tailoring_job_id", None)}
+    if tailoring_job_ids:
+        tailoring_job = await db.get(ResumeTailoringJob, next(iter(tailoring_job_ids)))
+        if tailoring_job is not None:
+            job = (await db.execute(
+                select(JobDescription).options(selectinload(JobDescription.skills))
+                .where(JobDescription.id == tailoring_job.job_description_id)
+            )).scalars().first()
+    job_skills: set[str] = set()
+    if job is not None:
+        for skill in job.skills or []:
+            name = getattr(skill, "normalized_skill", "") or getattr(skill, "skill_name", "")
+            if name:
+                job_skills.add(name.lower())
+    return {
+        "job_id": str(job.id) if job else None,
+        "job_title": job.title if job else None,
+        "company": job.company if job else None,
+        "based_on_version": parent_rv.version_number,
+        "based_on_version_id": str(parent_rv.id),
+        "summary_updated": any(s.section == "SUMMARY" for s in suggestions),
+        "skills_added": [s.proposed_content for s in suggestions if s.section == "SKILLS" and s.suggestion_type == "ADD_FROM_PROFILE"],
+        "skills_moved_up": any(s.section == "SKILLS" and s.suggestion_type == "REORDER" for s in suggestions),
+        "highlighted": [_clean_entry_name(s.original_content) for s in suggestions if s.section in ("PROJECTS", "EXPERIENCE")],
+        "relevant_entries": _relevant_entries(updated_snapshot, job_skills),
+        "change_count": len(suggestions),
+    }
+
+
 @router.post("/{version_id}/apply-suggestions", response_model=TailoringApplyResponse, status_code=status.HTTP_201_CREATED)
 async def apply_suggestions(
     version_id: uuid.UUID,
@@ -265,27 +325,34 @@ async def apply_suggestions(
     updated_snapshot = diff_service.apply_accepted_suggestions(base_snapshot, suggestions)
     updated_text = diff_service.render_snapshot_to_text(updated_snapshot)
 
-    # 4. Compute next version number (e.g. 1.0 -> 1.1)
+    # 4. Next free version number for this resume (v1.2 re-tailored while v1.4 exists -> v1.5),
+    #    never the parent's number + 1, which could repeat a number that already exists.
     parent_vnum = parent_rv.version_number
-    try:
-        if "." in parent_vnum:
-            parts = parent_vnum.lstrip("v").split(".")
-            next_minor = int(parts[-1]) + 1
-            new_vnum = f"v{parts[0]}.{next_minor}"
-        else:
-            new_vnum = f"{parent_vnum}.1"
-    except Exception:
-        new_vnum = f"{parent_vnum}-tailored"
+    sibling_versions = list((await db.execute(
+        select(ResumeVersion).where(ResumeVersion.resume_id == parent_rv.resume_id)
+    )).scalars().all())
+    new_vnum = ResumeService(db)._generate_next_version_number(sibling_versions)
+
+    # 4b. Record what this version is for, so the screen can show it
+    tailoring_meta = await _tailoring_metadata(db, parent_rv, suggestions, updated_snapshot)
+    updated_snapshot = {**updated_snapshot, "tailoring": tailoring_meta}
+    target_for = tailoring_meta["job_title"]
+    if target_for and tailoring_meta["company"]:
+        target_for = f"{target_for} at {tailoring_meta['company']}"
+    summary_parts = [payload.change_summary or f"Applied {len(suggestions)} tailored suggestions"]
+    if target_for:
+        summary_parts.append(f"for {target_for}")
+    summary_parts.append(f"based on {parent_vnum}")
 
     # 5. Create new immutable ResumeVersion
     new_version = ResumeVersion(
         resume_id=parent_rv.resume_id,
         version_number=new_vnum,
         parent_version_id=parent_rv.id,
-        target_job_id=parent_rv.target_job_id,
+        target_job_id=uuid.UUID(tailoring_meta["job_id"]) if tailoring_meta["job_id"] else parent_rv.target_job_id,
         extracted_text=updated_text,
         structured_snapshot=updated_snapshot,
-        change_summary=payload.change_summary or f"Applied {len(suggestions)} tailored suggestions from version {parent_vnum}",
+        change_summary=" · ".join(summary_parts),
         status="READY",
         created_by=user_id,
     )
@@ -315,7 +382,7 @@ async def apply_suggestions(
     score_delta: float | None = None
     score_improved = True
 
-    target_job_id = parent_rv.target_job_id
+    target_job_id = new_version.target_job_id
     if payload.trigger_match and target_job_id:
         job_service = JobService(db)
 

@@ -273,7 +273,7 @@ export default function ResumeUploadPage() {
           <Button variant="outline" asChild disabled={isProcessing}>
             <Link href="/resumes">Cancel</Link>
           </Button>
-          <Button type="submit" disabled={isProcessing || !file || isCreating}>
+          <Button type="submit" disabled={isProcessing || !file || isCreating} loading={isProcessing || isCreating}>
             <FileUp className="h-4 w-4 mr-1.5" />
             {isProcessing ? "Uploading & Extracting..." : "Upload & Parse Resume"}
           </Button>

@@ -1,0 +1,27 @@
+                             Data Engineer Trainee
+Insight Analytics | Mumbai, India | Full-time
+
+
+About the role
+Insight Analytics turns raw business data into reports. You will build the pipelines that prepare the
+data.
+
+Responsibilities
+• Build data pipelines in Python and SQL.
+• Clean and load data into PostgreSQL.
+• Write automated tests for data transformations.
+• Create reports and charts from analysed data.
+• Document data sources and pipelines.
+
+Required skills
+• Strong knowledge of Python.
+• Strong knowledge of SQL and PostgreSQL.
+• Experience with Pandas and NumPy.
+• Familiarity with Git and GitHub.
+• Experience writing automated tests.
+
+Preferred skills
+• Docker.
+• MongoDB.
+• Apache Airflow.
+

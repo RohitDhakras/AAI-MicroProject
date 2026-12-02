@@ -100,8 +100,8 @@ class Settings(BaseSettings):
     OPENAI_EMBED_MODEL: str = "text-embedding-3-small"
 
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-1.5-pro"
-    GEMINI_EMBED_MODEL: str = "text-embedding-004"
+    GEMINI_MODEL: str = ""  # empty: pick a current Flash model automatically
+    GEMINI_EMBED_MODEL: str = ""  # empty: pick a current Gemini embedding model automatically
 
     # ------------------------------------------------------------------ #
     # Security (stubs — Phase 1)

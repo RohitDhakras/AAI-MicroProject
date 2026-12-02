@@ -429,7 +429,7 @@ export default function ProfilePage() {
                 </div>
 
                 <div className="flex justify-end pt-2">
-                  <Button type="submit" disabled={isUpdatingProfile}>
+                  <Button type="submit" disabled={isUpdatingProfile} loading={isUpdatingProfile}>
                     {isUpdatingProfile ? "Saving..." : "Save Profile Details"}
                   </Button>
                 </div>

@@ -180,7 +180,7 @@ export default function ResumesPage() {
               <Button type="button" variant="outline" onClick={() => setCreateModalOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={isCreating || !form.title.trim()}>
+              <Button type="submit" disabled={isCreating || !form.title.trim()} loading={isCreating}>
                 {isCreating ? "Creating..." : "Create Resume"}
               </Button>
             </DialogFooter>

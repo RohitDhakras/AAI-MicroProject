@@ -1,0 +1,26 @@
+                          QA Automation Engineer
+TestBridge Solutions | Pune, India | Full-time
+
+
+About the role
+TestBridge helps product companies ship reliable software. You will design and run automated
+tests.
+
+Responsibilities
+• Write automated UI and API tests using Selenium and Postman.
+• Maintain test suites in a CI pipeline using Jenkins.
+• Log and track defects in Jira.
+• Write test plans and test cases.
+• Work with developers to reproduce bugs.
+
+Required skills
+• Experience with Selenium or a similar test automation tool.
+• Knowledge of Java or Python.
+• Understanding of REST API testing.
+• Familiarity with Git and GitHub.
+• Understanding of manual and automated testing.
+
+Preferred skills
+• Jenkins or other CI/CD tools.
+• JUnit or pytest.
+

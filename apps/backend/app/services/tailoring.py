@@ -44,6 +44,24 @@ Flag any claim lacking candidate profile evidence.
 
 
 
+FOCUS_LINE_PREFIX = "Also works with"
+
+
+def _join_naturally(names: list[str]) -> str:
+    """"A, B and C" instead of "A, B, C"."""
+    names = [n for n in names if n]
+    if len(names) <= 1:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _strip_previous_focus_line(summary: str) -> str:
+    """Remove a focus line added by an earlier tailoring run, so re-runs don't stack them."""
+    if FOCUS_LINE_PREFIX in summary:
+        summary = summary.split(FOCUS_LINE_PREFIX, 1)[0]
+    return summary.strip()
+
+
 def _skill_name(skill: str) -> str:
     """Proper spelling of a skill ("jwt" -> "JWT", "node.js" -> "Node.js")."""
     from app.services.normalizer import skill_normalizer
@@ -276,7 +294,14 @@ class ResumeTailoringService:
 
         # --- B. SKILLS SECTION: REORDER / EMPHASIZE ---
         # Put verified skills relevant to target job at the beginning of the skills list
+        # Order matched skills the way the job lists them, so the job's main skills come first.
+        jd_skill_order: dict[str, int] = {}
+        for jd_skill in jd_skills:
+            normalized_jd_skill = self.normalizer.normalize(jd_skill).normalized_skill.lower() if jd_skill else ""
+            if normalized_jd_skill and normalized_jd_skill not in jd_skill_order:
+                jd_skill_order[normalized_jd_skill] = len(jd_skill_order)
         relevant_matched = [s for s in resume_skills_list if self.normalizer.normalize(s).normalized_skill.lower() in jd_skills_normalized]
+        relevant_matched.sort(key=lambda s: jd_skill_order.get(self.normalizer.normalize(s).normalized_skill.lower(), len(jd_skill_order)))
         if relevant_matched and len(resume_skills_list) > 2:
             reordered = relevant_matched + [s for s in resume_skills_list if s not in relevant_matched]
             if reordered != resume_skills_list:
@@ -300,28 +325,41 @@ class ResumeTailoringService:
             matching_top_skills = [p["name"] for p in profile_skills[:3]]
 
         # Truthful wording only: no "proven track record" or "production software" for a student.
-        skills_text = ", ".join(_skill_name(s) for s in matching_top_skills)
-        if years_exp >= 1:
+        skills_text = _join_naturally([_skill_name(s) for s in matching_top_skills])
+        own_summary = _strip_previous_focus_line(current_summary)
+        if own_summary:
+            # Keep the student's own words; add one short line naming the job's skills the
+            # summary doesn't mention yet (all of them are already on the resume).
+            not_yet_named = [
+                _skill_name(s) for s in relevant_matched
+                if _skill_name(s).lower() not in own_summary.lower()
+            ][:4]
+            proposed_summary = (
+                f"{own_summary.rstrip()} {FOCUS_LINE_PREFIX} {_join_naturally(not_yet_named)}."
+                if not_yet_named else own_summary
+            )
+        elif years_exp >= 1:
             proposed_summary = f"Developer with {int(years_exp)}+ years of experience" + (f" in {skills_text}." if skills_text else ".")
         else:
             proposed_summary = "Developer with hands-on project experience" + (f" in {skills_text}." if skills_text else ".")
 
-        suggestions.append({
-            "section": "SUMMARY",
-            "suggestion_type": "EMPHASIZE" if current_summary else "ADD_FROM_PROFILE",
-            "original_content": current_summary if current_summary else None,
-            "proposed_content": proposed_summary,
-            "reason": f"Align professional summary to focus on {job_title} responsibilities and key verified technical skills.",
-            "evidence": [
-                {
-                    "evidence_type": "SKILL",
-                    "evidence_id": p_skill["id"] if profile_skills else None,
-                    "source": "USER_PROVIDED",
-                    "supporting_text": "Tailored from candidate profile skills and verified experience years.",
-                    "confidence": 0.95,
-                }
-            ],
-        })
+        if proposed_summary.strip() != current_summary.strip():
+            suggestions.append({
+                "section": "SUMMARY",
+                "suggestion_type": "EMPHASIZE" if current_summary else "ADD_FROM_PROFILE",
+                "original_content": current_summary if current_summary else None,
+                "proposed_content": proposed_summary,
+                "reason": f"Align professional summary to focus on {job_title} responsibilities and key verified technical skills.",
+                "evidence": [
+                    {
+                        "evidence_type": "SKILL",
+                        "evidence_id": p_skill["id"] if profile_skills else None,
+                        "source": "USER_PROVIDED",
+                        "supporting_text": "Tailored from candidate profile skills and verified experience years.",
+                        "confidence": 0.95,
+                    }
+                ],
+            })
 
         # --- D. EXPERIENCE SECTION: REPHRASE ---
         # Look for candidate experience bullets that mention tools in the JD, and emphasize their impact

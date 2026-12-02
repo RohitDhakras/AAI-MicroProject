@@ -113,39 +113,69 @@ class TestOpenAIProviderPlaceholder:
         assert result["provider"] == "openai"
 
 
-class TestGeminiProviderPlaceholder:
-    """Verify GeminiProvider raises NotImplementedError for generative methods."""
+class TestGeminiProvider:
+    """GeminiProvider talks to the Gemini REST API (faked here: tests never call Google)."""
 
-    def _make_provider(self):
+    FAKE_MODELS = {"models": [
+        {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-3-flash-preview", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-embedding-001", "supportedGenerationMethods": ["embedContent"]},
+    ]}
+
+    def _make_provider(self, model: str = "gemini-1.5-pro", embed_model: str = "text-embedding-004"):
         from app.ai.providers.gemini import GeminiProvider
         from app.core.config import Settings
 
+        GeminiProvider._discovered_generation_model = None
+        GeminiProvider._discovered_embedding_model = None
         mock_settings = MagicMock(spec=Settings)
-        mock_settings.GEMINI_API_KEY = ""
-        mock_settings.GEMINI_MODEL = "gemini-1.5-pro"
-        mock_settings.GEMINI_EMBED_MODEL = "text-embedding-004"
+        mock_settings.GEMINI_API_KEY = "test-key"
+        mock_settings.GEMINI_MODEL = model
+        mock_settings.GEMINI_EMBED_MODEL = embed_model
         return GeminiProvider(settings=mock_settings)
 
     @pytest.mark.asyncio
-    async def test_complete_raises_not_implemented(self) -> None:
-        """complete() raises NotImplementedError."""
+    async def test_retired_model_names_are_ignored_and_a_current_flash_model_is_picked(self) -> None:
         provider = self._make_provider()
-        with pytest.raises(NotImplementedError, match="Gemini"):
-            await provider.complete("hello")
+        calls: list[str] = []
+
+        async def fake_request(method, path, body=None):
+            calls.append(path)
+            if path.startswith("models?"):
+                return self.FAKE_MODELS
+            return {"candidates": [{"content": {"parts": [{"text": "hello back"}]}}]}
+
+        with patch.object(provider, "_request", side_effect=fake_request):
+            assert await provider.complete("hello") == "hello back"
+        assert calls[-1] == "models/gemini-3.5-flash-lite:generateContent"
 
     @pytest.mark.asyncio
-    async def test_embed_raises_not_implemented(self) -> None:
-        """embed() raises NotImplementedError."""
-        provider = self._make_provider()
-        with pytest.raises(NotImplementedError, match="Gemini"):
-            await provider.embed("hello")
+    async def test_extract_structured_returns_a_validated_model(self) -> None:
+        from pydantic import BaseModel
+
+        class Answer(BaseModel):
+            skills: list[str]
+
+        provider = self._make_provider(model="gemini-3.5-flash-lite")
+        reply = {"candidates": [{"content": {"parts": [{"text": '{"skills": ["React", "Node.js"]}'}]}}]}
+        with patch.object(provider, "_request", return_value=reply):
+            result = await provider.extract_structured("list the skills", Answer)
+        assert result.skills == ["React", "Node.js"]
 
     @pytest.mark.asyncio
-    async def test_health_check_returns_not_implemented_dict(self) -> None:
-        """health_check() returns a structured 'not_implemented' dict."""
+    async def test_embed_returns_768_numbers(self) -> None:
+        provider = self._make_provider(embed_model="gemini-embedding-001")
+        with patch.object(provider, "_request", return_value={"embedding": {"values": [0.5] * 768}}):
+            vector = await provider.embed("React developer")
+        assert len(vector) == 768
+
+    @pytest.mark.asyncio
+    async def test_missing_key_is_reported_not_raised_by_health_check(self) -> None:
         provider = self._make_provider()
+        provider._api_key = ""
         result = await provider.health_check()
-        assert result["status"] == "not_implemented"
+        assert result["status"] == "error"
         assert result["provider"] == "gemini"
 
 

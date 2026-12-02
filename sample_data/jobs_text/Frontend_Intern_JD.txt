@@ -1,0 +1,15 @@
+                         Frontend Developer Intern
+BrightByte Studio | Pune, India | Internship
+
+
+About the role
+BrightByte Studio designs websites for local shops. You will help build and test web pages.
+
+Responsibilities
+• Build web pages with HTML, CSS and JavaScript.
+• Fix layout bugs on phones and laptops.
+
+Required skills
+• Knowledge of HTML, CSS and JavaScript.
+• Familiarity with Git.
+

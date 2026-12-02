@@ -154,7 +154,7 @@ export default function JobDetailPage() {
         <div className="flex items-center gap-2">
           <Button
             onClick={() => analyzeJob()}
-            disabled={isAnalyzing}
+            disabled={isAnalyzing} loading={isAnalyzing}
             variant={isAnalyzed ? "outline" : "default"}
             className="gap-2"
           >
@@ -218,7 +218,7 @@ export default function JobDetailPage() {
                 Compare this job description against candidate evidence to generate a transparent Job Match Score and attribution report.
               </CardDescription>
             </div>
-            <Button onClick={handleRunMatch} disabled={isMatching || (targetType === "RESUME_VERSION" && !selectedResumeVersionId)} className="gap-2">
+            <Button onClick={handleRunMatch} disabled={isMatching || (targetType === "RESUME_VERSION" && !selectedResumeVersionId)} loading={isMatching} className="gap-2">
               <Sparkles className="h-4 w-4" />
               {isMatching ? "Computing Match..." : "Run Job Match"}
             </Button>
@@ -465,7 +465,12 @@ export default function JobDetailPage() {
 
                   <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground pt-1 border-t">
                     {req.extracted_skill && <span>Skill: <strong>{req.extracted_skill}</strong></span>}
-                    {req.min_experience_years && <span>Min Years: <strong>{req.min_experience_years}+</strong></span>}
+                    {req.min_experience_years != null &&
+                      (req.min_experience_years > 0 ? (
+                        <span>Min. experience: <strong>{req.min_experience_years}+ years</strong></span>
+                      ) : (
+                        <span>Experience: <strong>open to freshers (no minimum)</strong></span>
+                      ))}
                     <span>Confidence: <strong>{Math.round(req.confidence * 100)}%</strong></span>
                     <span>Section: {req.source_section}</span>
                   </div>

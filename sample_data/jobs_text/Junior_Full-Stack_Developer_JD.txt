@@ -1,0 +1,51 @@
+Junior Full-Stack Developer (MERN)
+Nimbus Labs Pvt. Ltd. | Mumbai, India (Hybrid) | Full-time
+
+       Experience           0-2 years (freshers welcome)
+
+       Team                 Product Engineering
+
+       Reports to           Engineering Manager
+
+
+About the role
+Nimbus Labs builds web and mobile products that help small businesses manage inventory, billing
+and customer engagement. We are looking for a Junior Full-Stack Developer to join our product
+team and help build new features end to end, from the database to the user interface.
+
+Responsibilities
+•   Build responsive user interfaces with React and keep them fast and accessible.
+•   Design and develop REST APIs using Node.js and Express.js.
+•   Model and query data in MongoDB and write clean, maintainable database logic.
+•   Implement secure authentication and authorisation using JWT.
+•   Work with designers and product managers to turn requirements into working features.
+•   Write unit and integration tests and take part in code reviews.
+•   Help debug production issues and improve application performance.
+
+Required skills
+•   Strong knowledge of JavaScript (ES6+), HTML and CSS.
+•   Hands-on experience with React.js.
+•   Experience building backend services with Node.js and Express.js.
+•   Working knowledge of MongoDB or another NoSQL database.
+•   Understanding of REST API design and JWT-based authentication.
+•   Familiarity with Git and GitHub workflows.
+
+Preferred skills
+•   TypeScript.
+•   Experience with Docker and basic CI/CD pipelines.
+•   Exposure to cloud platforms such as AWS.
+•   Experience with SQL databases such as PostgreSQL.
+•   Knowledge of Flutter or React Native for mobile development.
+•   Experience writing tests with Jest.
+
+Qualifications
+• B.E. / B.Tech in Computer Engineering, IT or a related field (2026 or 2027 batch).
+• Personal or academic projects that show full-stack development skills.
+• Good communication and a willingness to learn quickly.
+
+What we offer
+• Mentorship from senior engineers and a structured onboarding plan.
+• Hybrid working and flexible hours.
+• Learning budget for courses and certifications.
+This is a fictional job description created for demonstration purposes.
+

@@ -1,0 +1,29 @@
+                      Backend Developer (Python)
+DataLeaf Technologies | Bengaluru, India | Full-time
+
+
+About the role
+DataLeaf builds analytics tools for retailers. You will build and maintain the APIs behind our
+dashboards.
+
+Responsibilities
+• Design and build REST APIs using Python and FastAPI.
+• Model and query data in PostgreSQL.
+• Write unit tests with pytest.
+• Containerise services with Docker.
+• Work with the frontend team to define API contracts.
+• Review code and fix production bugs.
+
+Required skills
+• Strong knowledge of Python.
+• Experience with FastAPI or Flask.
+• Working knowledge of SQL and PostgreSQL.
+• Understanding of REST API design.
+• Familiarity with Git and GitHub workflows.
+• Experience writing automated tests.
+
+Preferred skills
+• Docker and CI/CD.
+• Redis or message queues.
+• AWS.
+

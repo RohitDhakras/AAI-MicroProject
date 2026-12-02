@@ -150,21 +150,21 @@ def render_pdf(text: str, template: str = "classic") -> bytes:
     accent = colors.HexColor("#1D4ED8") if modern else colors.HexColor("#111827")
     muted = colors.HexColor("#4B5563")
 
-    body = ParagraphStyle("body", fontName="Helvetica", fontSize=9.6, leading=12.6, textColor=colors.HexColor("#111827"))
+    body = ParagraphStyle("body", fontName="Helvetica", fontSize=10.4, leading=14.2, textColor=colors.HexColor("#111827"))
     name_style = ParagraphStyle(
-        "name", parent=body, fontName="Helvetica-Bold", fontSize=20, leading=24,
+        "name", parent=body, fontName="Helvetica-Bold", fontSize=23, leading=27,
         alignment=TA_LEFT if modern else TA_CENTER, textColor=accent,
     )
     contact_style = ParagraphStyle(
-        "contact", parent=body, fontSize=9, leading=12, alignment=TA_LEFT if modern else TA_CENTER, textColor=muted,
+        "contact", parent=body, fontSize=9.8, leading=13, alignment=TA_LEFT if modern else TA_CENTER, textColor=muted,
     )
     head_style = ParagraphStyle(
-        "head", parent=body, fontName="Helvetica-Bold", fontSize=10.5, leading=13, spaceBefore=9,
+        "head", parent=body, fontName="Helvetica-Bold", fontSize=11.6, leading=14, spaceBefore=12,
         textColor=accent,
     )
     entry_style = ParagraphStyle("entry", parent=body, fontName="Helvetica-Bold")
-    right_style = ParagraphStyle("right", parent=body, alignment=2, textColor=muted, fontSize=9)
-    bullet_style = ParagraphStyle("bullet", parent=body, leftIndent=11, bulletIndent=2, spaceBefore=1)
+    right_style = ParagraphStyle("right", parent=body, alignment=2, textColor=muted, fontSize=9.8)
+    bullet_style = ParagraphStyle("bullet", parent=body, leftIndent=12, bulletIndent=2, spaceBefore=2)
 
     page_width = A4[0] - 36 * mm
     story: list = []
@@ -173,7 +173,7 @@ def render_pdf(text: str, template: str = "classic") -> bytes:
     if parsed.contact:
         story.append(Spacer(1, 2))
         story.append(Paragraph(" &nbsp;|&nbsp; ".join(escape(c) for c in parsed.contact), contact_style))
-    story.append(Spacer(1, 4))
+    story.append(Spacer(1, 6))
 
     for section in parsed.sections:
         block: list = []
@@ -181,7 +181,7 @@ def render_pdf(text: str, template: str = "classic") -> bytes:
             title = section.title.upper() if not modern else section.title.title()
             block.append(Paragraph(escape(title), head_style))
             block.append(HRFlowable(width="100%", thickness=0.6 if not modern else 1.2,
-                                    color=colors.HexColor("#9CA3AF") if not modern else accent, spaceBefore=1, spaceAfter=3))
+                                    color=colors.HexColor("#9CA3AF") if not modern else accent, spaceBefore=2, spaceAfter=5))
         first = True
         for entry in section.entries:
             parts: list = []

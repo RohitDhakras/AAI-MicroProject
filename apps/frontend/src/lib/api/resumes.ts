@@ -7,9 +7,18 @@ import type {
   UpdateResumePayload,
   CreateVersionPayload,
   CloneVersionPayload,
+  VersionReviewResult,
 } from "@/types/resume";
 
 export const resumesApi = {
+  // POST Version Review agent: compare two versions and audit the newer one
+  async reviewVersions(
+    resumeId: string,
+    payload: { base_version_id: string; compare_version_id: string; job_id?: string }
+  ): Promise<VersionReviewResult> {
+    return apiClient.post<VersionReviewResult>(`/api/v1/resumes/${resumeId}/review`, payload);
+  },
+
   // GET List of Resumes
   async getResumes(): Promise<ResumeItem[]> {
     return apiClient.get<ResumeItem[]>("/api/v1/resumes");

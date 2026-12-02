@@ -92,6 +92,21 @@ def _parse_skills(lines: list[str]) -> list[str]:
     return skills
 
 
+def _parse_skill_groups(lines: list[str]) -> list[dict[str, Any]]:
+    """Keep "Label: a, b, c" lines as labelled groups so a tailored resume keeps its structure."""
+    groups: list[dict[str, Any]] = []
+    for ln in _join_wrapped(lines):
+        label, colon, body = ln.partition(":")
+        label = _BULLET.sub("", label).strip()
+        if not colon or not label or len(label) > 30:
+            continue
+        group_skills = [_BULLET.sub("", part).strip(" .") for part in re.split(r"[,;|]", body)]
+        group_skills = [name for name in group_skills if name and len(name) <= 40]
+        if group_skills:
+            groups.append({"label": label, "skills": group_skills})
+    return groups
+
+
 def _parse_entries(lines: list[str], *, kind: str) -> list[dict[str, Any]]:
     """Entries start with a non-bullet line that follows a bullet (or the section start)."""
     entries: list[dict[str, Any]] = []
@@ -147,6 +162,9 @@ def read_resume(text: str) -> dict[str, Any]:
             snap["summary"] = " ".join(_join_wrapped(lines)).strip()
         elif key == "skills":
             snap["skills"].extend(s for s in _parse_skills(lines) if s not in snap["skills"])
+            skill_groups = _parse_skill_groups(lines)
+            if len(skill_groups) >= 2:
+                snap.setdefault("skill_groups", []).extend(skill_groups)
         elif key == "experience":
             snap["experience"].extend(_parse_entries(lines, kind="experience"))
         elif key == "projects":

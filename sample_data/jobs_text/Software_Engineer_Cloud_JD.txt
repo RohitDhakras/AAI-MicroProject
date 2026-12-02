@@ -1,0 +1,38 @@
+               Software Engineer - Cloud Platform
+Orbit Systems | Hyderabad, India | Full-time
+
+
+About the role
+Orbit Systems runs a cloud platform used by logistics companies. You will build services that
+process large volumes of shipment data and keep the platform fast and reliable.
+
+Responsibilities
+• Design and develop microservices in Java and Spring Boot.
+• Build and consume REST and gRPC APIs.
+• Model data in PostgreSQL and MongoDB and tune slow queries.
+• Use Kafka for event-driven communication between services.
+• Containerise services with Docker and deploy them on Kubernetes.
+• Set up CI/CD pipelines with Jenkins or GitHub Actions.
+• Monitor services with Prometheus and Grafana.
+• Write unit, integration and load tests.
+• Implement secure authentication using OAuth2 and JWT.
+• Take part in design reviews and on-call rotations.
+
+Required skills
+• Strong knowledge of Java and object-oriented design.
+• Experience with Spring Boot.
+• Working knowledge of SQL and NoSQL databases.
+• Understanding of REST API design and JWT-based authentication.
+• Hands-on experience with Docker.
+• Familiarity with Git and GitHub workflows.
+• Knowledge of data structures and algorithms.
+• Experience writing automated tests.
+
+Preferred skills
+• Kubernetes.
+• Kafka or RabbitMQ.
+• AWS or Azure.
+• Redis.
+• Python or Go.
+• Terraform.
+

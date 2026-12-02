@@ -52,6 +52,8 @@ class DeterministicJDExtractor:
     """Rule-based extractor for job descriptions."""
 
     SECTION_PATTERNS = [
+        # Perks and company blurbs describe the employer, not the candidate: their lines are skipped.
+        ("BENEFITS", re.compile(r"^(?:what we offer|benefits|perks|why join us|why work with us|about us|about the company|our culture|compensation)\b.*:?", re.IGNORECASE)),
         ("PREFERRED", re.compile(r"^(?:preferred|bonus|nice to have|plus|additional)\b.*:?", re.IGNORECASE)),
         ("REQUIRED", re.compile(r"^(?:requirements|qualifications|minimum qualifications|basic qualifications|must have|what you bring|what we need)\b.*:?", re.IGNORECASE)),
         ("RESPONSIBILITIES", re.compile(r"^(?:responsibilities|duties|what you will do|what you'll do|the role|key responsibilities)\b.*:?", re.IGNORECASE)),
@@ -65,7 +67,7 @@ class DeterministicJDExtractor:
     FRESHER_REGEX = re.compile(r"\bfreshers?\b|\bno (prior )?experience (is )?(required|needed)\b|\bentry[- ]level\b", re.IGNORECASE)
 
     DEGREE_REGEX = re.compile(
-        r"\b(bachelor(?:'s)?|master(?:'s)?|ph\.?d\.?|b\.?s\.?|m\.?s\.?|degree in (?:computer science|engineering|software|data science|math|related field))\b",
+        r"\b(bachelor(?:'s)?|master(?:'s)?|ph\.?d\.?|b\.?s\.?|m\.?s\.?|b\.\s?e\.?|b\.?\s?tech|m\.?\s?tech|b\.?\s?sc|m\.?\s?sc|bca|mca|degree in (?:computer science|engineering|software|data science|math|related field))\b",
         re.IGNORECASE,
     )
 
@@ -102,7 +104,9 @@ class DeterministicJDExtractor:
                     heading_matched = True
                     break
 
-            if heading_matched:
+            if heading_matched or current_section == "BENEFITS":
+                continue
+            if re.match(r"^(?:this is a fictional|disclaimer|note:)", line, re.IGNORECASE):
                 continue
 
             clean_line = self.BULLET_REGEX.sub("", line).strip()
@@ -112,6 +116,11 @@ class DeterministicJDExtractor:
             # Classify item
             category, skill, min_years = self._classify_line(clean_line)
             importance = current_importance
+
+            # Not a requirement: the job title, the "Company | City | Full-time" line, a bare label
+            # such as "Experience" or "Team", or intro text before the first real section.
+            if category == "OTHER" and self._is_posting_metadata(clean_line, current_section):
+                continue
 
             # Refine importance if line mentions "preferred" or "nice to have"
             lower_line = clean_line.lower()
@@ -131,6 +140,16 @@ class DeterministicJDExtractor:
             })
 
         return items
+
+    @staticmethod
+    def _is_posting_metadata(line: str, current_section: str) -> bool:
+        """True for posting lines that describe the job rather than ask something of the candidate."""
+        if line.count("|") >= 1 or line.count(" · ") >= 1:
+            return True  # e.g. "Nimbus Labs Pvt. Ltd. | Mumbai, India (Hybrid) | Full-time"
+        word_count = len(line.split())
+        if word_count <= 3 and not re.search(r"\d", line):
+            return True  # labels such as "Experience", "Team", "Reports to"
+        return current_section == "GENERAL"  # title and intro text before the first section heading
 
     def _classify_line(self, line: str) -> tuple[str, str | None, float | None]:
         """Classify line category, detect skills, and extract years of experience."""

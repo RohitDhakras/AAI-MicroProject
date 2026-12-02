@@ -65,3 +65,35 @@ export interface UploadVersionPayload {
   version_number?: string;
   change_summary?: string;
 }
+
+export type ChangeVerdict = "helps_match" | "safe" | "needs_review" | "possible_hallucination" | "lost_job_keyword";
+
+export interface VersionReviewChange {
+  kind: "added" | "removed";
+  line: string;
+  verdict: ChangeVerdict;
+  reason: string;
+}
+
+export interface VersionReviewResult {
+  base_version: { id: string; label: string };
+  compare_version: { id: string; label: string };
+  job: { id: string; title: string } | null;
+  better_version: "base" | "compare" | "either";
+  verdict: string;
+  hallucination_free: boolean;
+  counts: Record<ChangeVerdict, number>;
+  scores: {
+    base: number | null;
+    compare: number | null;
+    change: number | null;
+    base_missing: string[];
+    compare_missing: string[];
+    newly_covered: string[];
+    newly_missing?: string[];
+    profile_base?: number | null;
+    profile_compare?: number | null;
+  } | null;
+  changes: VersionReviewChange[];
+  steps: { step: string; detail: string }[];
+}

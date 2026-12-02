@@ -17,8 +17,10 @@ from app.schemas.resume import (
     ResumeVersionClone,
     ResumeVersionCreate,
     ResumeVersionResponse,
+    VersionReviewRequest,
 )
 from app.services.resume_service import ResumeService
+from app.services.version_review import VersionReviewAgent, VersionReviewError
 
 router = APIRouter()
 
@@ -155,6 +157,26 @@ async def export_resume_version(
         media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.post("/{id}/review")
+async def review_versions(
+    id: uuid.UUID,
+    payload: VersionReviewRequest,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Version Review agent: which version is better, what each change did, and whether anything was invented."""
+    try:
+        return await VersionReviewAgent(db).review(
+            user_id=user_id,
+            resume_id=id,
+            base_version_id=payload.base_version_id,
+            compare_version_id=payload.compare_version_id,
+            job_id=payload.job_id,
+        )
+    except VersionReviewError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
 @router.post("/{id}/versions/{version_id}/clone", response_model=ResumeVersionResponse, status_code=status.HTTP_201_CREATED)

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Sparkles, Briefcase, AlertCircle, Building2, MapPin, Globe } from "lucide-react";
+import { ArrowLeft, Sparkles, Briefcase, AlertCircle, Building2, MapPin, Globe, Upload, Loader2, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,33 @@ export default function NewJobPage() {
   const [rawText, setRawText] = React.useState("");
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const [isReadingFile, setIsReadingFile] = React.useState(false);
+  const [uploadedFileName, setUploadedFileName] = React.useState<string | null>(null);
+  const jobFileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleJobFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = event.target.files?.[0];
+    event.target.value = "";
+    if (!selectedFile) return;
+    setIsReadingFile(true);
+    setErrorMessage(null);
+    try {
+      const extracted = await jobsApi.extractJobFile(selectedFile);
+      if (extracted.title) setTitle(extracted.title);
+      if (extracted.company) setCompany(extracted.company);
+      if (extracted.location) setLocation(extracted.location);
+      if (extracted.employment_type) setEmploymentType(extracted.employment_type);
+      setRawText(extracted.raw_text);
+      setUploadedFileName(selectedFile.name);
+      toast.success("Job description read from file. Check the fields, then analyze.");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Could not read the file.";
+      setErrorMessage(message);
+      toast.error(message);
+    } finally {
+      setIsReadingFile(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,11 +105,37 @@ export default function NewJobPage() {
         </Button>
         <h1 className="text-2xl font-bold tracking-tight">Analyze Job Description</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Paste a target job posting. ResumeForge extracts explicit skills, experience levels, and requirements to enable transparent matching.
+          Upload or paste a target job posting. ResumeForge extracts explicit skills, experience levels, and requirements to enable transparent matching.
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Upload a job description file */}
+        <Card>
+          <CardContent className="py-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+            <div className="flex items-start gap-3">
+              <FileText className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+              <div>
+                <p className="text-sm font-medium">Have the job description as a file?</p>
+                <p className="text-xs text-muted-foreground">
+                  {uploadedFileName ? `Read from ${uploadedFileName}. You can still edit everything below.` : "Upload a PDF or Word file and the form below is filled in for you."}
+                </p>
+              </div>
+            </div>
+            <input
+              ref={jobFileInputRef}
+              type="file"
+              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              className="hidden"
+              onChange={handleJobFileSelected}
+            />
+            <Button type="button" variant="outline" size="sm" disabled={isReadingFile} onClick={() => jobFileInputRef.current?.click()}>
+              {isReadingFile ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Upload className="h-4 w-4 mr-1" />}
+              {isReadingFile ? "Reading file..." : "Upload JD (PDF / Word)"}
+            </Button>
+          </CardContent>
+        </Card>
+
         {/* Job Details Card */}
         <Card>
           <CardHeader>
@@ -178,7 +231,7 @@ export default function NewJobPage() {
           <Button variant="outline" asChild disabled={isAnalyzing}>
             <Link href="/jobs">Cancel</Link>
           </Button>
-          <Button type="submit" disabled={isAnalyzing || isCreating || !title.trim() || !rawText.trim()}>
+          <Button type="submit" disabled={isAnalyzing || isCreating || !title.trim() || !rawText.trim()} loading={isAnalyzing || isCreating}>
             <Sparkles className="h-4 w-4 mr-1.5" />
             {isAnalyzing ? "Extracting Requirements..." : "Create & Analyze Requirements"}
           </Button>

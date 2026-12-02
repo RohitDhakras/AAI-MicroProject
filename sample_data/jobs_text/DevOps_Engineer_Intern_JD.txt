@@ -1,0 +1,26 @@
+                          DevOps Engineer Intern
+CloudBay Technologies | Hyderabad, India | Internship
+
+
+About the role
+CloudBay runs hosting infrastructure for startups. You will help automate builds and deployments.
+
+Responsibilities
+• Containerise applications with Docker.
+• Build CI/CD pipelines with GitHub Actions or Jenkins.
+• Deploy services on AWS.
+• Set up monitoring dashboards.
+• Write shell scripts to automate routine tasks.
+
+Required skills
+• Working knowledge of Docker.
+• Familiarity with Linux and shell scripting.
+• Understanding of CI/CD concepts.
+• Familiarity with Git and GitHub.
+• Basic knowledge of AWS or another cloud platform.
+
+Preferred skills
+• Kubernetes.
+• Terraform.
+• Prometheus and Grafana.
+

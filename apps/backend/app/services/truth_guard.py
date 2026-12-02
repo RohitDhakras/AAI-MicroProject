@@ -175,7 +175,9 @@ class TruthGuardService:
             if hasattr(resume_version, "structured_snapshot") and resume_version.structured_snapshot:
                 snapshot = resume_version.structured_snapshot
                 if isinstance(snapshot, dict):
-                    for val in snapshot.values():
+                    for key, val in snapshot.items():
+                        if key == "tailoring":
+                            continue  # notes about how the version was made are not evidence about the person
                         if isinstance(val, (str, list, dict)):
                             corpus_parts.append(str(val))
 

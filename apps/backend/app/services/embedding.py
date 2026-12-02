@@ -173,8 +173,45 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
         return [await self.embed_text(t) for t in texts]
 
 
+class GeminiEmbeddingProvider(EmbeddingProvider):
+    """Gemini embeddings (cloud) with the same offline fallback as Ollama."""
+
+    def __init__(self, dimension: int = EMBEDDING_DIM) -> None:
+        from app.ai.providers.gemini import GeminiProvider
+
+        self._gemini = GeminiProvider(get_settings())
+        self._dim = dimension
+        self._fallback = FallbackEmbeddingProvider(dimension=dimension)
+        self._is_online: bool | None = None
+
+    @property
+    def model_name(self) -> str:
+        return "gemini-embedding"
+
+    @property
+    def dimension(self) -> int:
+        return self._dim
+
+    async def embed_text(self, text: str) -> list[float]:
+        if self._is_online is False or not text or not text.strip():
+            return await self._fallback.embed_text(text)
+        try:
+            vector = await self._gemini.embed(text)
+            self._is_online = True
+            return vector[: self._dim] + [0.0] * max(0, self._dim - len(vector))
+        except Exception as exc:  # noqa: BLE001
+            self._is_online = False
+            logger.info("Gemini embedding unavailable, falling back to deterministic provider", error=str(exc))
+            return await self._fallback.embed_text(text)
+
+    async def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [await self.embed_text(t) for t in texts]
+
+
 def get_embedding_provider() -> EmbeddingProvider:
-    """Factory creating the default embedding provider (Ollama with automatic offline fallback)."""
+    """Embedding provider that follows LLM_PROVIDER (Gemini or Ollama), with offline fallback."""
+    if get_settings().LLM_PROVIDER.lower() == "gemini":
+        return GeminiEmbeddingProvider()
     return OllamaEmbeddingProvider()
 
 

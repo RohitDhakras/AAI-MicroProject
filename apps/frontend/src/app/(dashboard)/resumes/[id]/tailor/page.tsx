@@ -325,7 +325,7 @@ export default function ResumeTailoringPage() {
             </p>
             <Button
               onClick={handleTriggerTailoring}
-              disabled={tailorMutation.isPending || !selectedJobId}
+              disabled={tailorMutation.isPending || !selectedJobId} loading={tailorMutation.isPending}
               className="gap-1.5 text-xs mt-2"
             >
               <Sparkles className="h-3.5 w-3.5" /> Start Tailoring Run
@@ -362,7 +362,7 @@ export default function ResumeTailoringPage() {
               </span>
               <Button
                 onClick={handleApply}
-                disabled={acceptedSuggestions.length === 0 || applySuggestionsMutation.isPending}
+                disabled={acceptedSuggestions.length === 0 || applySuggestionsMutation.isPending} loading={applySuggestionsMutation.isPending}
                 size="sm"
                 className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
               >

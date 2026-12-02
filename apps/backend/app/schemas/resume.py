@@ -77,3 +77,11 @@ class ResumeResponse(ResumeBase):
 
     model_config = ConfigDict(from_attributes=True)
 
+
+
+class VersionReviewRequest(BaseModel):
+    """Two versions of one resume to compare, and optionally a job to compare them for."""
+
+    base_version_id: uuid.UUID
+    compare_version_id: uuid.UUID
+    job_id: uuid.UUID | None = None

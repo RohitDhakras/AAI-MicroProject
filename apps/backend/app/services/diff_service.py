@@ -179,6 +179,53 @@ class DiffService:
 
         return new_snapshot
 
+    # Words that tell which labelled group a newly added skill belongs in.
+    _GROUP_HINTS: dict[str, tuple[str, ...]] = {
+        "database": ("sql", "mongo", "postgres", "redis", "oracle", "sqlite", "dynamo", "firebase", "cassandra", "database"),
+        "tool": ("git", "docker", "postman", "jira", "kubernetes", "jenkins", "linux", "aws", "azure", "gcp", "testing", "jest", "ci/cd"),
+        "frontend": ("react", "angular", "vue", "html", "css", "tailwind", "next", "redux", "typescript"),
+        "backend": ("node", "express", "django", "flask", "fastapi", "spring", "rest", "graphql", "jwt"),
+        "language": ("python", "java", "c++", "javascript", "go", "kotlin", "rust", "c#", "php", "ruby"),
+    }
+
+    def render_skill_groups(self, skills: list[Any], skill_groups: list[dict[str, Any]]) -> list[str]:
+        """Render "Label: a, b" lines, keeping the student's own groups.
+
+        Inside each group, skills follow the order of the flat ``skills`` list (which tailoring
+        reorders so the job's skills come first). Skills not in any group (for example one added
+        from the profile) go to the group whose label fits, otherwise to an "Other" line.
+        """
+        flat_order = [str(s).strip() for s in skills if str(s).strip()]
+        position = {name.lower(): index for index, name in enumerate(flat_order)}
+        grouped: list[tuple[str, list[str]]] = []
+        placed: set[str] = set()
+        for group in skill_groups:
+            members = [str(s).strip() for s in group.get("skills", []) if str(s).strip().lower() in position]
+            members.sort(key=lambda name: position[name.lower()])
+            placed.update(name.lower() for name in members)
+            grouped.append((str(group.get("label", "Skills")), members))
+
+        other_skills: list[str] = []
+        for name in flat_order:
+            if name.lower() in placed:
+                continue
+            target_group = None
+            for hint_word, keywords in self._GROUP_HINTS.items():
+                if any(keyword in name.lower() for keyword in keywords):
+                    target_group = next((g for g in grouped if hint_word in g[0].lower()), None)
+                    if target_group:
+                        break
+            if target_group:
+                target_group[1].append(name)
+            else:
+                other_skills.append(name)
+            placed.add(name.lower())
+
+        rendered = [f"{label}: {', '.join(members)}" for label, members in grouped if members]
+        if other_skills:
+            rendered.append(f"Other: {', '.join(other_skills)}")
+        return rendered
+
     def render_snapshot_to_text(self, snapshot: dict[str, Any]) -> str:
         """Converts structured resume snapshot into canonical text representation."""
         lines: list[str] = []
@@ -198,7 +245,12 @@ class DiffService:
 
         # Skills
         skills = snapshot.get("skills")
-        if skills:
+        skill_groups = snapshot.get("skill_groups")
+        if skills and isinstance(skills, list) and skill_groups:
+            lines.append("TECHNICAL SKILLS")
+            lines.extend(self.render_skill_groups(skills, skill_groups))
+            lines.append("")
+        elif skills:
             lines.append("SKILLS")
             if isinstance(skills, list):
                 lines.append(", ".join(str(s) for s in skills))
@@ -260,7 +312,7 @@ class DiffService:
                         inst = edu.get("institution", "")
                         lines.append(f"{degree}, {inst}".strip(", "))
                     else:
-                        lines.append(f"• {str(edu)}")
+                        lines.append(str(edu))  # degree lines read better without bullets
             else:
                 lines.append(str(educations).strip())
             lines.append("")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -18,6 +18,7 @@ from app.schemas.job import (
     JobResponse,
     JobUpdate,
 )
+from app.services.extractor import get_extractor
 from app.services.job_service import JobService
 from app.workers.tasks.job_tasks import analyze_job_task, match_job_task
 
@@ -26,6 +27,55 @@ router = APIRouter()
 
 def get_job_service(db: AsyncSession = Depends(get_db)) -> JobService:
     return JobService(db)
+
+
+# ---------------- Job file upload ----------------
+MAX_JOB_FILE_BYTES = 10 * 1024 * 1024
+
+
+def _guess_job_fields(job_text: str) -> dict[str, str]:
+    """Guess title, company, location and type from the first lines of a job description.
+
+    Most postings start with the role on line one and "Company | Location | Type" on line two.
+    Anything we can't read is left blank for the user to fill in.
+    """
+    non_empty_lines = [line.strip() for line in job_text.splitlines() if line.strip()]
+    guessed = {"title": "", "company": "", "location": "", "employment_type": ""}
+    if not non_empty_lines:
+        return guessed
+    guessed["title"] = non_empty_lines[0][:200]
+    if len(non_empty_lines) > 1 and "|" in non_empty_lines[1]:
+        header_parts = [part.strip() for part in non_empty_lines[1].split("|") if part.strip()]
+        for field_name, part in zip(("company", "location", "employment_type"), header_parts):
+            guessed[field_name] = part[:200]
+    return guessed
+
+
+@router.post("/extract")
+async def extract_job_file(
+    file: UploadFile = File(...),
+    user_id: uuid.UUID = Depends(get_current_user_id),
+) -> dict[str, str]:
+    """Read a job description from a PDF or DOCX file and return its text plus guessed fields.
+
+    Nothing is saved here: the form is filled in so the user can check it before creating the job.
+    """
+    filename = file.filename or "job_description.pdf"
+    lower_name = filename.lower()
+    if not (lower_name.endswith(".pdf") or lower_name.endswith(".docx")):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only .pdf and .docx files are supported.")
+    file_bytes = await file.read()
+    if not file_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty.")
+    if len(file_bytes) > MAX_JOB_FILE_BYTES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File size exceeds 10MB limit.")
+    try:
+        job_text = get_extractor(filename).extract(file_bytes).strip()
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    if not job_text:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No text found in the file (is it a scanned image?).")
+    return {**_guess_job_fields(job_text), "raw_text": job_text}
 
 
 # ---------------- Job CRUD ----------------

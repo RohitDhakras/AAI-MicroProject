@@ -34,6 +34,8 @@ import { ErrorState } from "@/components/shared/error-state";
 import { useResumeDetail } from "@/lib/hooks/use-resumes";
 import { formatRelativeTime } from "@/lib/utils";
 import { ResumeDownload } from "@/components/agent/agent-ui";
+import { VersionReview } from "@/components/resumes/version-review";
+import { TailoringInfo, TailoringLine } from "@/components/resumes/tailoring-info";
 import type { ResumeVersion } from "@/types/resume";
 
 export default function ResumeDetailPage() {
@@ -265,6 +267,7 @@ export default function ResumeDetailPage() {
                   <p className="text-xs text-muted-foreground mt-1.5 line-clamp-1">
                     {version.change_summary || "No change summary specified."}
                   </p>
+                  <TailoringLine version={version} versions={versions} />
 
                   <div className="flex items-center justify-between text-[11px] text-muted-foreground mt-3 pt-2 border-t border-border/50">
                     <span>{formatRelativeTime(version.created_at)}</span>
@@ -329,7 +332,7 @@ export default function ResumeDetailPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => activateVersion(selectedVersion.id)}
-                          disabled={isActivating}
+                          disabled={isActivating} loading={isActivating}
                           className="h-7 text-xs"
                         >
                           Designate as Active
@@ -345,6 +348,7 @@ export default function ResumeDetailPage() {
                     {selectedVersion.change_summary}
                   </div>
                 )}
+                <TailoringInfo version={selectedVersion} versions={versions} />
               </CardHeader>
 
               <CardContent className="p-5 flex-1 flex flex-col">
@@ -387,6 +391,9 @@ export default function ResumeDetailPage() {
       </div>
 
       {/* UPLOAD VERSION MODAL */}
+      {/* Version Review agent: compare two versions and audit for invented content */}
+      <VersionReview resumeId={resume.id} versions={versions} />
+
       <Dialog open={uploadModalOpen} onOpenChange={setUploadModalOpen}>
         <DialogContent>
           <DialogHeader>
@@ -437,7 +444,7 @@ export default function ResumeDetailPage() {
               <Button type="button" variant="outline" onClick={() => setUploadModalOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={isUploading || !uploadFile}>
+              <Button type="submit" disabled={isUploading || !uploadFile} loading={isUploading}>
                 {isUploading ? "Uploading & Extracting..." : "Upload & Save Version"}
               </Button>
             </DialogFooter>
@@ -477,7 +484,7 @@ export default function ResumeDetailPage() {
               <Button type="button" variant="outline" onClick={() => setCloneModalOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={isCloning}>
+              <Button type="submit" disabled={isCloning} loading={isCloning}>
                 {isCloning ? "Cloning..." : "Create Cloned Version"}
               </Button>
             </DialogFooter>

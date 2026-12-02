@@ -1,4 +1,4 @@
-import { apiClient } from "./client";
+import { apiClient, authHeaders } from "./client";
 import type {
   JobDescription,
   JobCreate,
@@ -9,7 +9,39 @@ import type {
   JobMatchRequest,
 } from "@/types/job";
 
+export interface ExtractedJobFile {
+  title: string;
+  company: string;
+  location: string;
+  employment_type: string;
+  raw_text: string;
+}
+
 export const jobsApi = {
+  // POST a PDF/DOCX job description; returns its text and guessed fields (nothing is saved)
+  async extractJobFile(file: File): Promise<ExtractedJobFile> {
+    const formData = new FormData();
+    formData.append("file", file);
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/jobs/extract`, {
+      method: "POST",
+      body: formData,
+      headers: authHeaders(),
+    });
+    if (!response.ok) {
+      let errorMessage = `Upload failed with status ${response.status}`;
+      try {
+        const parsed = await response.json();
+        if (parsed.detail) errorMessage = typeof parsed.detail === "string" ? parsed.detail : JSON.stringify(parsed.detail);
+      } catch {
+        // keep the status message
+      }
+      throw new Error(errorMessage);
+    }
+    return response.json();
+  },
+
+
   // List all jobs
   async getJobs(): Promise<JobDescription[]> {
     return apiClient.get<JobDescription[]>("/api/v1/jobs");
